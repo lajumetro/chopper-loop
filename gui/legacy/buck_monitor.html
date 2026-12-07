@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buck Monitor</title>
+<style>
+  :root {
+    --paper: #F4F2EC;
+    --panel: #FFFFFF;
+    --ink: #16191C;
+    --muted: #5B636B;
+    --line: #D8D4C8;
+    --control-border: #6B7280;
+    --grid: #E4E0D6;
+    --accent: #B45309;
+    --accent-strong: #9A3412;
+    --run: #15803D;
+    --fault: #B91C1C;
+    --idle: #475569;
+    --teal: #0F766E;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono {
+    font-family: "Cascadia Mono", "Consolas", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  a { color: var(--accent-strong); }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; flex-wrap: wrap; gap: 16px;
+    align-items: center; justify-content: space-between;
+    padding: 14px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; gap: 12px; align-items: center; }
+  .brand-mark {
+    width: 40px; height: 40px; flex: none;
+    display: grid; place-items: center;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    color: var(--accent-strong);
+    font-weight: 700; font-size: 14px; letter-spacing: 0.02em;
+  }
+  .brand h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+  .brand .sub { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .conn { display: flex; align-items: center; gap: 10px; }
+  .conn-state {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 13px; color: var(--muted);
+  }
+  .conn-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--idle); border: 1px solid rgba(0,0,0,.25);
+  }
+  .conn-dot.loading { background: var(--accent); }
+  .conn-dot.on { background: var(--run); }
+  .conn-dot.error { background: var(--fault); }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 20px 40px; display: grid; gap: 16px; }
+  .hint { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .status-line {
+    margin: 0;
+    min-height: 18px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .status-line.error { color: var(--fault); font-weight: 600; }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 20px; align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+  }
+  .vout .label { display: block; font-size: 12.5px; color: var(--muted); }
+  .big { display: flex; align-items: baseline; gap: 6px; }
+  .big .num {
+    font-size: clamp(46px, 7vw, 72px);
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--accent-strong);
+    font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .big .num.placeholder { color: var(--line); font-weight: 400; }
+  .big .unit { font-size: 18px; font-weight: 500; color: var(--muted); }
+  .setpoint { font-size: 13px; color: var(--muted); }
+  .statecol { display: flex; flex-direction: column; gap: 7px; align-items: flex-end; text-align: right; }
+  .chip {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--idle);
+    color: #FFFFFF;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.04em;
+  }
+  .chip.pre { background: var(--accent); }
+  .chip.run { background: var(--run); }
+  .chip.fault { background: var(--fault); }
+  .chip.idle, .chip.off { background: var(--idle); }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  .meta.active { color: var(--fault); font-weight: 600; }
+
+  .readouts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .cell {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 11px 12px;
+  }
+  .cell .k { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
+  .cell .v {
+    font-size: 20px; font-weight: 600;
+    font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .cell .v .u { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  figure {
+    margin: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 14px 8px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  figcaption {
+    display: flex; flex-wrap: wrap; gap: 8px 14px;
+    align-items: baseline; justify-content: space-between;
+    font-size: 13px; color: var(--ink); font-weight: 600;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 16px; height: 0; border-top: 2px solid currentColor; display: inline-block; }
+  .swatch.dash { border-top-style: dashed; }
+  canvas { width: 100%; height: 220px; display: block; }
+
+  .controls {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: grid; gap: 14px;
+  }
+  .controls h2, .panel h2 { margin: 0; font-size: 15px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  input[type="number"] {
+    width: 112px; min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: #FFFFFF; color: var(--ink);
+    font: inherit;
+    font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  input[aria-invalid="true"] { border-color: var(--fault); box-shadow: inset 0 0 0 1px var(--fault); }
+  .btn {
+    min-height: 44px; padding: 0 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--control-border);
+    background: #FFFFFF; color: var(--ink);
+    font: inherit; font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { background: #F0EDE4; }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--accent); border-color: var(--accent-strong); color: #FFFFFF; }
+  .btn-primary:hover { background: var(--accent-strong); }
+  .btn-danger { background: var(--fault); border-color: #7F1D1D; color: #FFFFFF; }
+  .btn-danger:hover { background: #7F1D1D; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn:focus-visible,
+  input:focus-visible,
+  canvas:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: grid; gap: 10px;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .analysis-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .analysis-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; }
+  .tag {
+    flex: none;
+    min-width: 44px; text-align: center;
+    padding: 2px 8px; border-radius: 4px;
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em;
+    background: var(--idle); color: #FFFFFF;
+  }
+  .tag.warn { background: var(--accent); }
+  .tag.err { background: var(--fault); }
+  .tag.ok { background: var(--run); }
+  .tag.info { background: var(--idle); }
+  .analysis-list .msg { padding-top: 1px; }
+
+  .log-list {
+    list-style: none; margin: 0; padding: 0;
+    max-height: 230px; overflow: auto;
+    font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    font-size: 12.5px;
+  }
+  .log-list li {
+    display: flex; gap: 10px;
+    padding: 3px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .log-list .t { color: var(--muted); flex: none; width: 62px; }
+  .log-list .sev { flex: none; width: 40px; font-weight: 700; }
+  .log-list .sev.info { color: var(--idle); }
+  .log-list .sev.ok { color: var(--run); }
+  .log-list .sev.err { color: var(--fault); }
+  .log-list .sev.evt { color: var(--accent-strong); }
+  .log-list .sev.tx { color: var(--teal); }
+  .log-list .msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  @media (max-width: 900px) {
+    .readouts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .charts { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 620px) {
+    .wrap { padding: 14px 12px 32px; }
+    .hero { grid-template-columns: 1fr; }
+    .statecol { align-items: flex-start; text-align: left; }
+    .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .big .num { font-size: clamp(40px, 12vw, 56px); }
+    .sep { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">BC</span>
+    <div>
+      <h1>Buck Monitor</h1>
+      <p class="sub">Telemetri serial plant buck converter</p>
+    </div>
+  </div>
+  <div class="conn">
+    <span class="conn-state" role="status" aria-live="polite">
+      <span id="connDot" class="conn-dot" aria-hidden="true"></span>
+      <span id="connState">Terputus</span>
+    </span>
+    <button id="btnConnect" type="button" class="btn btn-primary">Hubungkan</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="hint">Butuh Chrome atau Edge. Klik Hubungkan, pilih port USB (baud 115200). Browser tidak menampilkan nama COM, hanya VID:PID.</p>
+  <p id="statusLine" class="status-line" role="status" aria-live="polite">Belum terhubung.</p>
+
+  <section class="hero" aria-label="Nilai utama">
+    <div class="vout">
+      <span class="label">Tegangan keluaran</span>
+      <div class="big">
+        <span id="vout" class="num">--</span>
+        <span class="unit">V</span>
+      </div>
+      <span class="setpoint">setpoint <span id="vset" class="mono">--</span> V</span>
+    </div>
+    <div class="statecol">
+      <span id="stateChip" class="chip off">TERPUTUS</span>
+      <span id="modeText" class="meta">mode --</span>
+      <span id="faultText" class="meta">fault --</span>
+      <span id="uptime" class="meta">uptime --</span>
+    </div>
+  </section>
+
+  <section class="readouts" aria-label="Pengukuran">
+    <div class="cell"><span class="k">Vin</span><span id="mVin" class="v">--<span class="u">V</span></span></div>
+    <div class="cell"><span class="k">Arus ACS</span><span id="mIacs" class="v">--<span class="u">A</span></span></div>
+    <div class="cell"><span class="k">V INA219</span><span id="mVina" class="v">--<span class="u">V</span></span></div>
+    <div class="cell"><span class="k">I INA219</span><span id="mIina" class="v">--<span class="u">A</span></span></div>
+    <div class="cell"><span class="k">Daya keluar</span><span id="mPout" class="v">--<span class="u">W</span></span></div>
+    <div class="cell"><span class="k">Duty</span><span id="mDuty" class="v">--<span class="u">%</span></span></div>
+  </section>
+
+  <section class="charts" aria-label="Grafik waktu">
+    <figure>
+      <figcaption>
+        <span>Keluaran vs setpoint (V)</span>
+        <span class="legend">
+          <span style="color: var(--accent)"><i class="swatch" aria-hidden="true"></i>Vout</span>
+          <span style="color: var(--muted)"><i class="swatch dash" aria-hidden="true"></i>Vset</span>
+        </span>
+      </figcaption>
+      <canvas id="chartV" role="img" aria-label="Grafik tegangan keluaran dan setpoint terhadap waktu"></canvas>
+    </figure>
+    <figure>
+      <figcaption>
+        <span>Arus (A)</span>
+        <span class="legend">
+          <span style="color: var(--teal)"><i class="swatch" aria-hidden="true"></i>I ACS</span>
+          <span style="color: var(--idle)"><i class="swatch dash" aria-hidden="true"></i>I INA</span>
+        </span>
+      </figcaption>
+      <canvas id="chartI" role="img" aria-label="Grafik arus ACS dan INA219 terhadap waktu"></canvas>
+    </figure>
+  </section>
+
+  <section class="controls" aria-label="Kontrol perangkat">
+    <h2>Kontrol</h2>
+    <div class="row">
+      <button id="btnOn" type="button" class="btn btn-primary cmd">ON</button>
+      <button id="btnOff" type="button" class="btn btn-danger cmd">OFF</button>
+      <button id="btnClr" type="button" class="btn cmd">CLR fault</button>
+      <span class="sep" aria-hidden="true"></span>
+      <div class="field">
+        <label for="inVset">VSET (V)</label>
+        <input id="inVset" class="cmd" type="number" min="0" max="12" step="0.1" inputmode="decimal">
+      </div>
+      <button id="btnVset" type="button" class="btn cmd">Terapkan</button>
+      <div class="field">
+        <label for="inIlim">ILIM (A)</label>
+        <input id="inIlim" class="cmd" type="number" min="0.1" max="3" step="0.05" inputmode="decimal">
+      </div>
+      <button id="btnIlim" type="button" class="btn cmd">Terapkan</button>
+      <div class="field">
+        <label for="inSlew">SLEW (V/s)</label>
+        <input id="inSlew" class="cmd" type="number" min="0.1" max="100" step="0.5" inputmode="decimal">
+      </div>
+      <button id="btnSlew" type="button" class="btn cmd">Terapkan</button>
+    </div>
+    <p class="hint">Perintah dikirim apa adanya ke firmware. Penolakan muncul di log sebagai ERR, misalnya ERR SENSOR atau ERR UVLO.</p>
+  </section>
+
+  <section class="panel" aria-label="Pemeriksaan otomatis">
+    <div class="panel-head"><h2>Pemeriksaan otomatis</h2></div>
+    <ul id="analysisList" class="analysis-list">
+      <li><span class="tag info">INFO</span><span class="msg">Menunggu telemetri dari perangkat.</span></li>
+    </ul>
+  </section>
+
+  <section class="panel" aria-label="Log peristiwa">
+    <div class="panel-head">
+      <h2>Log peristiwa</h2>
+      <button id="btnClearLog" type="button" class="btn">Bersihkan</button>
+    </div>
+    <ol id="logList" class="log-list"></ol>
+  </section>
+</main>
+
+<noscript>
+  <p style="padding:16px 20px;color:#B91C1C">Aplikasi ini butuh JavaScript.</p>
+</noscript>
+
+<script>
+(function () {
+  "use strict";
+
+  var STATE_NAMES = ["IDLE", "PRECHARGE", "RUN", "FAULT"];
+  var STATE_CLASS = ["idle", "pre", "run", "fault"];
+  var MODE_NAMES = ["CV", "CC"];
+  var FAULT_NAMES = ["NONE", "OVP_OUT", "OCP_PEAK", "OCP_AVG", "UVLO_IN", "OVP_IN",
+                     "SENSOR", "SENSE_MISMATCH", "COMM_TIMEOUT", "STALL", "BOOTSTRAP"];
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var port = null, reader = null, writer = null;
+  var keepReading = false, connected = false;
+  var rxBuf = "";
+  var encoder = new TextEncoder();
+  var hist = [];
+  var MAXH = 400;
+  var par = {};
+  var lastDat = null;
+  var lastDataMs = 0, gotData = false, silent = false;
+  var watchTimer = null;
+  var renderQueued = false;
+
+  function fmt(v, d) {
+    if (typeof v !== "number" || !isFinite(v)) return "--";
+    return v.toFixed(d);
+  }
+  function fmtAxis(v) {
+    var a = Math.abs(v);
+    if (a >= 100) return v.toFixed(0);
+    if (a >= 10) return v.toFixed(1);
+    return v.toFixed(2);
+  }
+  function css(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function setConn(mode, text) {
+    var dot = $("connDot");
+    dot.className = "conn-dot" + (mode === "loading" ? " loading" : mode === "on" ? " on" : mode === "error" ? " error" : "");
+    $("connState").textContent = text;
+  }
+  function setStatus(text, kind) {
+    var el = $("statusLine");
+    el.textContent = text;
+    el.className = "status-line" + (kind === "error" ? " error" : "");
+  }
+
+  function log(msg, sev, tag) {
+    var list = $("logList");
+    var li = document.createElement("li");
+    var t = new Date();
+    var ts = [t.getHours(), t.getMinutes(), t.getSeconds()]
+      .map(function (n) { return String(n).padStart(2, "0"); }).join(":");
+    var s1 = document.createElement("span"); s1.className = "t"; s1.textContent = ts;
+    var s2 = document.createElement("span"); s2.className = "sev " + sev; s2.textContent = tag;
+    var s3 = document.createElement("span"); s3.className = "msg"; s3.textContent = msg;
+    li.appendChild(s1); li.appendChild(s2); li.appendChild(s3);
+    list.appendChild(li);
+    while (list.children.length > 200) list.removeChild(list.firstChild);
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function setControlsEnabled(on) {
+    var nodes = document.querySelectorAll(".cmd");
+    for (var i = 0; i < nodes.length; i++) nodes[i].disabled = !on;
+  }
+
+  function describePort(base) {
+    try {
+      var info = port && port.getInfo ? port.getInfo() : null;
+      if (info && info.usbVendorId != null) {
+        var vid = info.usbVendorId.toString(16).toUpperCase().padStart(4, "0");
+        var pid = info.usbProductId.toString(16).toUpperCase().padStart(4, "0");
+        return base + " (" + vid + ":" + pid + ")";
+      }
+    } catch (e) { /* getInfo tidak wajib ada */ }
+    return base;
+  }
+
+  function setChip(state) {
+    var chip = $("stateChip");
+    if (!(state >= 0 && state <= 3)) {
+      chip.textContent = "TERPUTUS";
+      chip.className = "chip off";
+      return;
+    }
+    chip.textContent = STATE_NAMES[state];
+    chip.className = "chip " + STATE_CLASS[state];
+  }
+
+  function resetView() {
+    hist.length = 0;
+    lastDat = null;
+    gotData = false;
+    ["vset", "mVin", "mIacs", "mVina", "mIina", "mPout", "mDuty"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.textContent = "--";
+    });
+    var vo = $("vout");
+    vo.textContent = "-";
+    vo.classList.add("placeholder");
+    setChip(-1);
+    $("modeText").textContent = "mode --";
+    var ft = $("faultText");
+    ft.textContent = "fault --"; ft.className = "meta";
+    $("uptime").textContent = "uptime --";
+    $("analysisList").innerHTML =
+      '<li><span class="tag info">INFO</span><span class="msg">Menunggu telemetri dari perangkat.</span></li>';
+    scheduleRender();
+  }
+
+  function send(cmd) {
+    if (!writer) { setStatus("Belum terhubung. Klik Hubungkan dulu.", "error"); return false; }
+    writer.write(encoder.encode(cmd + "\n")).catch(function (e) {
+      setStatus("Gagal mengirim: " + e.message, "error");
+    });
+    log(cmd, "tx", "TX");
+    return true;
+  }
+
+  async function connect() {
+    if (!("serial" in navigator)) {
+      setConn("error", "Tidak didukung");
+      setStatus("Browser ini tidak punya Web Serial. Buka file ini di Chrome atau Edge.", "error");
+      return;
+    }
+    try {
+      setConn("loading", "Memilih port");
+      port = await navigator.serial.requestPort();
+    } catch (e) {
+      if (e && e.name === "NotFoundError") { setConn("off", "Batal"); setStatus("Pemilihan port dibatalkan.", "info"); }
+      else { setConn("error", "Gagal"); setStatus("Gagal memilih port: " + e.message, "error"); }
+      port = null;
+      return;
+    }
+    try {
+      await port.open({ baudRate: 115200, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none" });
+    } catch (e) {
+      setConn("error", "Gagal");
+      setStatus("Gagal membuka port: " + e.message + ". Tutup Serial Monitor lain yang memakai port ini.", "error");
+      port = null;
+      return;
+    }
+    try { writer = port.writable.getWriter(); }
+    catch (e) { setStatus("Port tidak bisa ditulis: " + e.message, "error"); }
+
+    connected = true; keepReading = true;
+    lastDataMs = Date.now(); gotData = false; silent = false;
+    resetView();
+    var btn = $("btnConnect");
+    btn.textContent = "Putuskan";
+    btn.classList.remove("btn-primary");
+    btn.classList.add("btn-danger");
+    setConn("on", describePort("Terhubung"));
+    setStatus("Port terbuka. Menunggu telemetri...", "info");
+    setControlsEnabled(true);
+    readLoop(port);
+    send("ID");
+    send("GET");
+    if (!watchTimer) watchTimer = setInterval(watchdog, 500);
+  }
+
+  async function disconnect() {
+    keepReading = false;
+    try { if (reader) await reader.cancel(); } catch (e) { /* sudah lepas */ }
+    await new Promise(function (r) { setTimeout(r, 60); });
+    await shutdown();
+    setStatus("Terputus.", "info");
+  }
+
+  async function shutdown() {
+    keepReading = false;
+    try { if (writer) writer.releaseLock(); } catch (e) { /* sudah lepas */ }
+    writer = null;
+    try { if (port) await port.close(); } catch (e) { /* sudah tutup */ }
+    port = null; reader = null; connected = false;
+    setControlsEnabled(false);
+    var btn = $("btnConnect");
+    btn.textContent = "Hubungkan";
+    btn.classList.add("btn-primary");
+    btn.classList.remove("btn-danger");
+    setConn("off", "Terputus");
+    resetView();
+  }
+
+  async function readLoop(p) {
+    var dec = new TextDecoder();
+    while (p.readable && keepReading) {
+      var r;
+      try { r = p.readable.getReader(); reader = r; }
+      catch (e) { break; }
+      try {
+        while (true) {
+          var res = await r.read();
+          if (res.done) break;
+          if (res.value && res.value.byteLength) {
+            rxBuf += dec.decode(res.value, { stream: true });
+            processBuf();
+          }
+        }
+      } catch (e) {
+        if (keepReading) setStatus("Baca gagal: " + e.message, "error");
+      } finally {
+        try { r.releaseLock(); } catch (e) { /* sudah lepas */ }
+        if (reader === r) reader = null;
+      }
+    }
+    if (keepReading) {
+      await shutdown();
+      setConn("error", "Terputus");
+      setStatus("Perangkat terputus. Cabut dan hubungkan ulang.", "error");
+    }
+  }
+
+  function processBuf() {
+    var idx;
+    while ((idx = rxBuf.indexOf("\n")) >= 0) {
+      var line = rxBuf.slice(0, idx).replace(/\r$/, "");
+      rxBuf = rxBuf.slice(idx + 1);
+      if (line) handleLine(line);
+    }
+    if (rxBuf.length > 8192) rxBuf = rxBuf.slice(-2048);
+  }
+
+  function handleLine(line) {
+    if (line.indexOf("DAT,") === 0) return onDat(line);
+    if (line.indexOf("PAR,") === 0) return onPar(line);
+    if (line.indexOf("EVT,") === 0) { log(line.slice(4), "evt", "EVT"); return; }
+    if (line.indexOf("INF,") === 0) { log(line, "info", "INF"); return; }
+    if (line.indexOf("ERR ") === 0) { log(line, "err", "ERR"); setStatus(line, "error"); return; }
+    if (line.indexOf("OK") === 0) { log(line, "ok", "OK"); return; }
+    if (line === "PONG") { log("PONG", "ok", "OK"); return; }
+    log(line, "info", "RX");
+  }
+
+  function onDat(line) {
+    var f = line.split(",");
+    if (f.length < 14) return;
+    var d = {
+      t: +f[1], state: +f[2], mode: +f[3], fault: +f[4],
+      vset: +f[5], ilim: +f[6], vin: +f[7], vout: +f[8],
+      ia: +f[9], vina: +f[10], iina: +f[11], pout: +f[12], duty: +f[13]
+    };
+    if (!isFinite(d.t)) return;
+
+    lastDataMs = Date.now();
+    var firstOrRecovered = !gotData || silent;
+    gotData = true; silent = false;
+    lastDat = d;
+    if (firstOrRecovered) setStatus("Menerima telemetri.", "info");
+
+    $("vout").textContent = fmt(d.vout, 3);
+    $("vout").classList.remove("placeholder");
+    $("vset").textContent = fmt(d.vset, 2);
+    $("mVin").innerHTML = fmt(d.vin, 2) + '<span class="u">V</span>';
+    $("mIacs").innerHTML = fmt(d.ia, 3) + '<span class="u">A</span>';
+    $("mVina").innerHTML = fmt(d.vina, 3) + '<span class="u">V</span>';
+    $("mIina").innerHTML = fmt(d.iina, 3) + '<span class="u">A</span>';
+    $("mPout").innerHTML = fmt(d.pout, 2) + '<span class="u">W</span>';
+    $("mDuty").innerHTML = fmt(d.duty, 1) + '<span class="u">%</span>';
+
+    setChip(d.state);
+    $("modeText").textContent = "mode " + (MODE_NAMES[d.mode] || "--");
+
+    var ft = $("faultText");
+    if (d.fault === 0) { ft.textContent = "fault NONE"; ft.className = "meta"; }
+    else { ft.textContent = "fault " + (FAULT_NAMES[d.fault] || d.fault); ft.className = "meta active"; }
+
+    var sec = Math.floor(d.t / 1000);
+    var hh = Math.floor(sec / 3600);
+    var mm = Math.floor((sec % 3600) / 60);
+    var ss = sec % 60;
+    $("uptime").textContent = "uptime " + [hh, mm, ss]
+      .map(function (n) { return String(n).padStart(2, "0"); }).join(":");
+
+    hist.push({ t: d.t, vo: d.vout, vs: d.vset, ia: d.ia, iv: d.iina, duty: d.duty });
+    if (hist.length > MAXH) hist.shift();
+
+    scheduleRender();
+  }
+
+  function onPar(line) {
+    line.split(",").slice(1).forEach(function (kv) {
+      var i = kv.indexOf("=");
+      if (i <= 0) return;
+      var k = kv.slice(0, i);
+      var raw = kv.slice(i + 1);
+      var v = parseFloat(raw);
+      par[k] = isFinite(v) ? v : raw;
+    });
+    if (document.activeElement !== $("inVset") && isFinite(par.vset)) $("inVset").value = par.vset;
+    if (document.activeElement !== $("inIlim") && isFinite(par.ilim)) $("inIlim").value = par.ilim;
+    if (document.activeElement !== $("inSlew") && isFinite(par.slew)) $("inSlew").value = par.slew;
+    log("parameter diperbarui", "ok", "PAR");
+    scheduleRender();
+  }
+
+  function renderAnalysis() {
+    var list = $("analysisList");
+    if (!lastDat) {
+      list.innerHTML = '<li><span class="tag info">INFO</span><span class="msg">Menunggu telemetri dari perangkat.</span></li>';
+      return;
+    }
+    var d = lastDat;
+    var items = [];
+
+    if (par.ina === 0) {
+      items.push(["warn", "INA219 tidak terdeteksi (ina=0). Nilai V dan I dari INA diabaikan."]);
+    }
+    if (d.state === 0 && d.ia < -0.2) {
+      items.push(["warn", "Arus ACS negatif (" + d.ia.toFixed(2) + " A) saat IDLE. Cek GND sensor lalu jalankan ZERO."]);
+    }
+    if (isFinite(par.uvlo) && d.vin > 0.3 && d.vin < par.uvlo) {
+      items.push(["warn", "Vin " + d.vin.toFixed(2) + " V di bawah UVLO " + par.uvlo.toFixed(1) + " V. Perintah ON akan ditolak."]);
+    }
+    if (d.fault !== 0) {
+      items.push(["err", "Fault aktif: " + (FAULT_NAMES[d.fault] || d.fault) + " (" + d.fault + ")."]);
+    }
+    if (d.state === 2 && Math.abs(d.vout - d.vset) > Math.max(0.3, d.vset * 0.1)) {
+      items.push(["warn", "Output menyimpang dari setpoint: " + (d.vout - d.vset).toFixed(2) + " V."]);
+    }
+    if (d.duty >= 89.5) {
+      items.push(["warn", "Duty " + d.duty.toFixed(1) + "% mendekati batas 90%."]);
+    }
+    if (!items.length) {
+      items.push(["ok", "Tidak ada anomali pada data terakhir."]);
+    }
+
+    list.innerHTML = "";
+    items.forEach(function (it) {
+      var li = document.createElement("li");
+      var tag = document.createElement("span");
+      tag.className = "tag " + it[0];
+      tag.textContent = it[0] === "err" ? "FAULT" : it[0] === "warn" ? "CEK" : "OK";
+      var msg = document.createElement("span");
+      msg.className = "msg";
+      msg.textContent = it[1];
+      li.appendChild(tag); li.appendChild(msg);
+      list.appendChild(li);
+    });
+  }
+
+  function seriesValues(key) {
+    var out = [];
+    for (var i = 0; i < hist.length; i++) out.push(hist[i][key]);
+    return out;
+  }
+
+  function drawChart(canvas, series) {
+    var dpr = window.devicePixelRatio || 1;
+    var w = canvas.clientWidth || 600;
+    var h = canvas.clientHeight || 220;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var padL = 48, padR = 14, padT = 12, padB = 24;
+    var pw = Math.max(10, w - padL - padR);
+    var ph = Math.max(10, h - padT - padB);
+
+    var hasData = false;
+    var mn = Infinity, mx = -Infinity;
+    series.forEach(function (s) {
+      if (!s || !s.values) return;
+      if (s.values.length) hasData = true;
+      s.values.forEach(function (v) {
+        if (typeof v === "number" && isFinite(v)) { if (v < mn) mn = v; if (v > mx) mx = v; }
+      });
+    });
+
+    var lo = 0, hi = 1;
+    if (hasData && isFinite(mn) && isFinite(mx)) {
+      lo = Math.min(0, mn);
+      var span = (mx - lo) || 1;
+      hi = lo + span * 1.12;
+    }
+
+    ctx.font = '11px "Cascadia Mono", Consolas, monospace';
+    ctx.lineWidth = 1;
+    for (var i = 0; i <= 4; i++) {
+      var y = padT + ph * i / 4;
+      ctx.strokeStyle = css("--grid");
+      ctx.beginPath(); ctx.moveTo(padL, y + 0.5); ctx.lineTo(padL + pw, y + 0.5); ctx.stroke();
+      ctx.fillStyle = css("--muted");
+      ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText(fmtAxis(hi - (hi - lo) * i / 4), padL - 8, y);
+    }
+
+    ctx.fillStyle = css("--muted");
+    ctx.textBaseline = "alphabetic";
+    if (hist.length > 1) {
+      var spanS = (hist[hist.length - 1].t - hist[0].t) / 1000;
+      ctx.textAlign = "left";
+      ctx.fillText("-" + spanS.toFixed(0) + " s", padL, h - 6);
+    }
+    ctx.textAlign = "right";
+    ctx.fillText("sekarang", padL + pw, h - 6);
+
+    series.forEach(function (s) {
+      if (!s || !s.values || !s.values.length) return;
+      ctx.beginPath();
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = s.width || 2;
+      ctx.setLineDash(s.dash || []);
+      var n = s.values.length;
+      for (var j = 0; j < n; j++) {
+        var x = padL + (n === 1 ? pw / 2 : pw * j / (n - 1));
+        var val = isFinite(s.values[j]) ? s.values[j] : lo;
+        var yy = padT + ph * ((hi - val) / (hi - lo));
+        if (j === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+
+    if (!hasData) {
+      ctx.fillStyle = css("--muted");
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = '13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("Menunggu data...", padL + pw / 2, padT + ph / 2);
+    }
+  }
+
+  function drawCharts() {
+    drawChart($("chartV"), [
+      { values: seriesValues("vo"), color: css("--accent"), width: 2 },
+      { values: seriesValues("vs"), color: css("--muted"), width: 1.5, dash: [5, 4] }
+    ]);
+    var cur = [
+      { values: seriesValues("ia"), color: css("--teal"), width: 2 }
+    ];
+    if (par.ina === 1) {
+      cur.push({ values: seriesValues("iv"), color: css("--idle"), width: 1.5, dash: [5, 4] });
+    }
+    drawChart($("chartI"), cur);
+  }
+
+  function scheduleRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(function () {
+      renderQueued = false;
+      drawCharts();
+      renderAnalysis();
+    });
+  }
+
+  function watchdog() {
+    if (!connected) return;
+    var dt = Date.now() - lastDataMs;
+    if (dt > 2500 && !silent) {
+      silent = true;
+      setStatus("Terhubung, tetapi tidak ada data selama " + Math.round(dt / 1000) + " s. Cek aliran telemetri (RATE).", "error");
+    }
+  }
+
+  function applyNum(inputId, cmd) {
+    var el = $(inputId);
+    var v = parseFloat(el.value);
+    if (!isFinite(v)) {
+      el.setAttribute("aria-invalid", "true");
+      setStatus("Nilai tidak valid. Masukkan angka.", "error");
+      return;
+    }
+    el.removeAttribute("aria-invalid");
+    if (!send(cmd + " " + v)) return;
+    if (cmd === "VSET") { par.vset = v; $("vset").textContent = v.toFixed(2); }
+    if (cmd === "ILIM") { par.ilim = v; }
+    if (cmd === "SLEW") { par.slew = v; }
+  }
+
+  $("btnConnect").addEventListener("click", function () {
+    if (connected || port) disconnect();
+    else connect();
+  });
+  $("btnOn").addEventListener("click", function () { send("ON"); });
+  $("btnOff").addEventListener("click", function () { send("OFF"); });
+  $("btnClr").addEventListener("click", function () { send("CLR"); });
+  $("btnVset").addEventListener("click", function () { applyNum("inVset", "VSET"); });
+  $("btnIlim").addEventListener("click", function () { applyNum("inIlim", "ILIM"); });
+  $("btnSlew").addEventListener("click", function () { applyNum("inSlew", "SLEW"); });
+  $("btnClearLog").addEventListener("click", function () {
+    $("logList").innerHTML = "";
+    log("Log dibersihkan.", "info", "INF");
+  });
+
+  window.addEventListener("resize", scheduleRender);
+  if ("serial" in navigator) {
+    navigator.serial.addEventListener("disconnect", function () {
+      if (connected) { keepReading = false; }
+    });
+  }
+
+  setControlsEnabled(false);
+  resetView();
+  log("Aplikasi siap.", "info", "INF");
+})();
+</script>
+</body>
+</html>
