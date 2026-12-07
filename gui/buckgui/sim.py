@@ -1,14 +1,14 @@
-"""Simulator plant buck + tiruan firmware buck_ctrl untuk mode demo.
+"""Buck plant simulator + buck_ctrl firmware emulator for demo mode.
 
-Plant memakai model rata-rata orde penuh buck asinkron yang berlaku di CCM
-maupun DCM (Sun, Mitchell, Greuel, Krein, Bass, IEEE TPEL 2001): L 47 uH,
-C 220 uF + ESR (sama dengan board / XL4015), dioda catch, beban resistif.
-Firmware ditiru dari buck_ctrl.ino 1.4: kontrol kaskade average-current-mode
-20 kHz (iref = io_est + Kpv ev dijepit ILIM, loop arus PI dengan feed-forward
-Vo), ramp setpoint, state machine, proteksi utama, perekam, dan protokol
-serial yang sama. Cocok untuk latihan tuning
-dan demo GUI, tetapi BUKAN pengukuran: ripple switching hanya dihitung
-secara analitik untuk arus puncak, dan parasitik board tidak dimodelkan.
+The plant uses a full-order averaged model of an asynchronous buck converter valid
+in both CCM and DCM (Sun, Mitchell, Greuel, Krein, Bass, IEEE TPEL 2001): L 47 uH,
+C 220 uF + ESR (matching the board / XL4015), catch diode, resistive load.
+Firmware mirrors buck_ctrl.ino 1.4: 20 kHz cascaded average-current-mode control
+(iref = io_est + Kpv ev clamped to ILIM, PI current loop with Vo feed-forward),
+setpoint ramping, state machine, primary protections, capture recorder, and the
+same serial protocol. Ideal for tuning practice and GUI demos, but NOT physical
+measurement: switching ripple is computed analytically only for peak current, and
+board parasitics are not modeled.
 """
 from __future__ import annotations
 
@@ -19,10 +19,10 @@ import time
 from .protocol import CAP_N, CTRL_HZ, FAULT_NAMES, STATE_NAMES, STEP_MAX
 
 TS = 1.0 / CTRL_HZ
-SUB = 1                      # sub-langkah integrasi plant per tick kontrol (50 us)
+SUB = 1                      # plant integration sub-steps per control tick (50 us)
 IDLE, PRECHARGE, RUN, FAULT = range(4)
-C_OUT, IC_ALPHA = 220e-6, 0.5  # estimasi arus kapasitor, sama dengan firmware
-BB_DIV = 4                   # kotak hitam 10 kHz
+C_OUT, IC_ALPHA = 220e-6, 0.5  # capacitor current estimator, matches firmware
+BB_DIV = 4                   # 10 kHz blackbox
 
 
 def _ticks(ms):
@@ -31,8 +31,8 @@ def _ticks(ms):
 
 T_UVLO, T_OVP, T_OCP, T_PRE, T_STALL = _ticks(10), _ticks(1), _ticks(20), _ticks(30), _ticks(500)
 CC_HOLD = CTRL_HZ // 2000
-ACS_ZERO = 2068.2             # count ADC, ACS712 di 0 A (contoh)
-ACS_K = 3.3 / 4095 / (0.100 * 0.667)   # A per count: 100 mV/A, pembagi 0.667
+ACS_ZERO = 2068.2             # ADC counts, ACS712 at 0 A (example)
+ACS_K = 3.3 / 4095 / (0.100 * 0.667)   # A per count: 100 mV/A, 0.667 divider
 F = {n: i for i, n in enumerate(FAULT_NAMES)}
 
 
@@ -50,9 +50,9 @@ class BuckSim:
         self.rng = random.Random(seed)
         # plant
         self.L, self.C = 47e-6, 220e-6
-        self.rl = 0.08               # DCR induktor + Rds(on), ohm
-        self.esr = 0.12              # ESR elko 220 uF, ohm
-        self.vd = 0.45               # jatuh tegangan dioda MBR2045CT
+        self.rl = 0.08               # inductor DCR + Rds(on), ohm
+        self.esr = 0.12              # 220 uF electrolytic ESR, ohm
+        self.vd = 0.45               # MBR2045CT diode forward drop
         self.rload = 10.0
         self.vin = 12.30
         self.il = 0.0
@@ -72,7 +72,7 @@ class BuckSim:
         self.t_tele = 0.0
         self.meas = (0.0, 0.0, 0.0, 0.0)  # vo, vi, ia, ipk
         self.step_req = None
-        # perekam
+        # recorder
         self.cap_state, self.cap_reason = "ARMED", "MANUAL"
         self.cap_div, self.cap_pre, self.cap_cnt = BB_DIV, CAP_N - 32, 0
         self.cap_buf: list = []
@@ -85,25 +85,25 @@ class BuckSim:
         self._acc = 0.0
         self._prev_st = IDLE
         self._trip_at = (0.0, 0.0)
-        self.gvo = self.gvi = self.gia = 1.0   # gain kalibrasi (hanya dilaporkan)
+        self.gvo = self.gvi = self.gia = 1.0   # calibration gains (reported only)
         self.vooff = 0.0
 
     # ------------------------------------------------------------ plant
     def _dcm(self, d):
-        """(i_dcm, d2) kondisi tunak DCM untuk d dan Vo sekarang, atau None bila CCM."""
+        """Steady-state DCM (i_dcm, d2) for current d and Vo, or None if CCM."""
         if d <= 0.0 or self.vin <= self.vo:
             return None
-        d2 = d * (self.vin - self.vo) / (self.vo + self.vd)      # keseimbangan volt-detik
+        d2 = d * (self.vin - self.vo) / (self.vo + self.vd)      # volt-second balance
         if d + d2 >= 1.0:
             return None
         return d * (self.vin - self.vo) * (d + d2) / (2.0 * self.L * self.freq), d2
 
     def _plant(self, d, awd=None):
-        """Model rata-rata orde-tereduksi: ODE induktor di CCM, arus aljabar di DCM.
-        (Model orde penuh kaku secara numerik di DCM: kutub arus mendekati fs.)
-        awd: ambang arus puncak; bila terlampaui PWM dimatikan di sub-langkah itu,
-        meniru analog watchdog ADC yang bereaksi jauh lebih cepat dari tick kontrol.
-        Mengembalikan arus puncak saat trip, atau None."""
+        """Reduced-order averaged model: inductor ODE in CCM, algebraic current in DCM.
+        (Full-order model is numerically stiff in DCM: current pole approaches fs.)
+        awd: peak current threshold; if exceeded, PWM turns off within that sub-step,
+        emulating the ADC analog watchdog reacting faster than a control tick.
+        Returns peak current on trip, or None."""
         dt = TS / SUB
         for _ in range(SUB):
             if awd is not None and d > 0.0:
@@ -116,7 +116,7 @@ class BuckSim:
             dcm = self._dcm(d)
             if dcm is not None:
                 ripple = (self.vin - self.vo) * d / (self.L * self.freq)
-                if il < ripple / 2.0:                  # arus sempat nol tiap siklus
+                if il < ripple / 2.0:                  # current hits zero each cycle
                     il = dcm[0]
             self.il = il
             self.vo += (self.il - self.vo / self.rload) / self.C * dt
@@ -124,17 +124,17 @@ class BuckSim:
                 self.vo = 0.0
 
     def _ipeak(self, d):
-        """Arus induktor puncak dalam satu siklus PWM."""
+        """Peak inductor current within a single PWM cycle."""
         if d <= 0.0:
             return self.il
         ripple = max(0.0, self.vin - self.vo) * d / (self.L * self.freq)
-        if self.il < ripple / 2.0:                     # DCM: naik dari nol
+        if self.il < ripple / 2.0:                     # DCM: ramps up from zero
             return ripple
         return self.il + ripple / 2.0
 
-    # ------------------------------------------------------------ kontrol
+    # ------------------------------------------------------------ control
     def _emit_trip(self, ipk, iavg, vo, duty, st):
-        """EVT,TRIP seperti ADC_IRQHandler firmware (nilai dalam count ADC ACS)."""
+        """EVT,TRIP matching firmware ADC_IRQHandler (values in ACS ADC counts)."""
         z, k = ACS_ZERO, ACS_K
         lim = z + min(self.ilim + 1.5, 7.5) / k
         self._send("EVT,TRIP,peak=%d,avg=%.1f,lim=%d,zero=%.1f,ipk=%.3f,iavg=%.3f,itrip=%.3f,"
@@ -153,7 +153,7 @@ class BuckSim:
             awd_pk = self._plant(d, min(self.ilim + 1.5, 7.5))
             if awd_pk is not None:
                 self.duty = 0.0
-                self._plant(0.0)                    # sisa tick dengan PWM mati (pendekatan)
+                self._plant(0.0)                    # remainder of tick with PWM off (approx)
         else:
             self._plant(0.0)
         ipk = awd_pk if awd_pk is not None else self._ipeak(d if self.state == RUN else 0.0)
@@ -168,7 +168,7 @@ class BuckSim:
         if self.step_req is not None and st != RUN:
             self.step_req = None
         self._cap_record(vo_m, ia_m, ipk_m, self.duty, self.vsetr if st == RUN else 0.0)
-        if st == FAULT and self._prev_st != FAULT:      # pemicu di transisi, sama dengan firmware
+        if st == FAULT and self._prev_st != FAULT:      # edge-triggered, matches firmware
             self._cap_trigger("FAULT", 32)
         self._prev_st = st
 
@@ -225,11 +225,11 @@ class BuckSim:
             self.vsetr = max(self.vset, self.vsetr - stp)
         vin = max(vi_m, 5.0)
         ev = self.vsetr - vo_m
-        # estimasi arus beban: iL - C dVo/dt (sama dengan firmware 1.4)
+        # load current estimation: iL - C dVo/dt (matches firmware 1.4)
         self.icf += IC_ALPHA * (self.kcf * C_OUT * (vo_m - self.vo_prev) * CTRL_HZ - self.icf)
         self.vo_prev = vo_m
         io = ia_m - self.icf
-        # loop luar -> referensi arus, dijepit 0..ILIM
+        # outer loop -> current reference clamped to 0..ILIM
         iraw = io + self.kpv * ev
         iref = _clamp(iraw, 0.0, self.ilim)
         if iraw >= self.ilim:
@@ -240,10 +240,10 @@ class BuckSim:
             self.mode = 1
         elif self.cc_cnt == 0:
             self.mode = 0
-        # loop arus -> u, feed-forward Vo, anti-windup tracking
+        # current loop -> u, Vo feed-forward, tracking anti-windup
         ei = iref - ia_m
         self.ii += self.kii * ei * TS
-        ii_max = 1.0 + 0.2 * max(ia_m, 0.0)     # batas atas integrator (II_MAX_V, II_MAX_R firmware)
+        ii_max = 1.0 + 0.2 * max(ia_m, 0.0)     # integrator ceiling (firmware II_MAX_V, II_MAX_R)
         self.ii = min(self.ii, ii_max)
         uraw = vo_m + self.kpi * ei + self.ii
         u = _clamp(uraw, 0.0, 0.9 * vin)
@@ -258,7 +258,7 @@ class BuckSim:
         else:
             self.stall = 0
 
-    # ------------------------------------------------------------ perekam
+    # ------------------------------------------------------------ recorder
     def _cap_record(self, vo, ia, ipk, duty, vr):
         if self.cap_state not in ("ARMED", "POST"):
             return
@@ -272,7 +272,7 @@ class BuckSim:
             if self.cap_post <= 0:
                 self.cap_state = "DONE"
                 extra = len(self.cap_buf) - CAP_N
-                if extra > 0:                       # buang sampel tertua, geser indeks pemicu
+                if extra > 0:                       # drop oldest samples, shift trigger index
                     del self.cap_buf[:extra]
                     self.cap_trig_at -= extra
                 self._send("EVT,CAP,DONE,reason=%s,n=%d" % (self.cap_reason, len(self.cap_buf)))
@@ -310,10 +310,10 @@ class BuckSim:
                                                     round(du * 10000)))
         lines.append("CAP,END")
         self.cap_dumped = True
-        self._cap_arm(BB_DIV, CAP_N - 32)       # kotak hitam aktif lagi setelah dump
+        self._cap_arm(BB_DIV, CAP_N - 32)       # re-arm blackbox after dump
         return lines
 
-    # ------------------------------------------------------------ keluaran
+    # ------------------------------------------------------------ output
     def _send(self, line):
         self.emit(line)
 
@@ -354,7 +354,7 @@ class BuckSim:
                     self._trip(F["COMM_TIMEOUT"])
             self._events()
 
-    # ------------------------------------------------------------ perintah
+    # ------------------------------------------------------------ commands
     def par(self):
         return ("PAR,vset=%s,ilim=%s,slew=%s,freq=%d,kpv=%s,kpi=%s,kii=%s,cff=%s,ovp=%s,uvlo=%s,"
                 "rate=%d,wdt=%d,gvo=%s,vooff=%s,gvi=%s,gia=%s,acszero=2068.2,"
@@ -454,7 +454,7 @@ class BuckSim:
         if cmd == "ZERO":
             return ["ERR NOT_IDLE"] if self.state != IDLE else ["OK ZERO"]
         if cmd == "CAL" and a:
-            # validasi sama dengan firmware; acuan kosong = "INA219" (nilai plant sebenarnya)
+            # validation matches firmware; empty ref = "INA219" (true plant value)
             vo_m, vi_m, ia_m, _ = self.meas
             sub = a[0].upper()
             ref = num(1)
@@ -531,7 +531,7 @@ class BuckSim:
 
 
 class SimRunner:
-    """Jalankan BuckSim di thread, waktu simulasi = waktu nyata."""
+    """Run BuckSim on a background thread; simulation time tracks wall time."""
 
     def __init__(self, emit):
         self.sim = BuckSim(emit)
@@ -548,7 +548,7 @@ class SimRunner:
         while not self._stop.is_set():
             time.sleep(0.02)
             now = time.perf_counter()
-            dt = min(now - last, 0.1)       # kalau tertinggal, jangan kejar lebih dari 100 ms
+            dt = min(now - last, 0.1)       # never catch up more than 100 ms per step
             last = now
             self.sim.advance(dt)
 

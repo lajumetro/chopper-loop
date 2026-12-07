@@ -1,10 +1,10 @@
-"""Buat shortcut "Buck Monitor" (klik 2x, tanpa jendela console, dengan logo).
+"""Create "Buck Monitor" shortcut (double-click launch, no console window, with icon).
 
-    python gui/tools/install_shortcut.py              Desktop + folder Program + Start Menu
-    python gui/tools/install_shortcut.py --no-desktop tanpa Desktop
+    python gui/tools/install_shortcut.py              Desktop + project folder + Start Menu
+    python gui/tools/install_shortcut.py --no-desktop skip Desktop shortcut
 
-Hanya Windows. Shortcut menjalankan pythonw.exe dari Python yang dipakai untuk
-menjalankan skrip ini, jadi jalankan ulang bila Python dipindah/diganti.
+Windows only. The shortcut uses pythonw.exe from the Python interpreter used to run
+this script, so re-run if Python is moved or replaced.
 """
 import os
 import subprocess
@@ -42,7 +42,7 @@ def folder(csidl_name):
 
 def main():
     if os.name != "nt":
-        sys.exit("Hanya untuk Windows. Di OS lain jalankan: python gui/buck_monitor.py")
+        sys.exit("Windows only. On other OSes run: python gui/buck_monitor.py")
     if not os.path.exists(ICON):
         subprocess.run([sys.executable, os.path.join(HERE, "make_icon.py")], check=True)
     targets = [os.path.join(PROGRAM, NAME)]

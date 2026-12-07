@@ -1,4 +1,4 @@
-"""Analisis rekaman perekam: metrik respons step dan ringkasan kotak hitam."""
+"""Capture analysis: step response metrics, blackbox summary, and live diagnostics."""
 from __future__ import annotations
 
 import csv
@@ -21,38 +21,38 @@ def _std(xs):
 
 @dataclass
 class StepMetrics:
-    v0: float               # V, rata-rata sebelum step
-    v_target: float         # V, setpoint setelah step
-    v_final: float          # V, rata-rata 10 % sampel terakhir
-    rise_ms: float | None   # 10-90 %
-    overshoot_pct: float    # terhadap besar step
-    settling_ms: float | None   # masuk pita +-2 % (min 20 mV) dan tidak keluar lagi
-    ess_mv: float           # galat tunak (target - final), mV
-    i_peak: float           # A, ipk maksimum setelah step
-    noise_mv: float         # simpangan baku Vo sebelum step
-    duty_sat: bool          # duty sempat menyentuh DMAX
-    window_ms: float        # panjang rekaman setelah step
+    v0: float               # V, pre-step average
+    v_target: float         # V, post-step setpoint
+    v_final: float          # V, average of final 10% samples
+    rise_ms: float | None   # 10-90%
+    overshoot_pct: float    # relative to step magnitude
+    settling_ms: float | None   # within +-2% band (min 20 mV) without exiting
+    ess_mv: float           # steady-state error (target - final), mV
+    i_peak: float           # A, maximum ipk after step
+    noise_mv: float         # pre-step Vo standard deviation
+    duty_sat: bool          # duty hit DMAX
+    window_ms: float        # post-step recording duration
 
     def rows(self):
         def f(v, fmt, unit):
             return "--" if v is None else (fmt % v) + unit
         return [
-            ("Tegangan awal", f(self.v0, "%.3f", " V")),
+            ("Initial voltage", f(self.v0, "%.3f", " V")),
             ("Target", f(self.v_target, "%.3f", " V")),
-            ("Nilai akhir", f(self.v_final, "%.3f", " V")),
+            ("Final value", f(self.v_final, "%.3f", " V")),
             ("Rise time 10-90%", f(self.rise_ms, "%.2f", " ms")),
             ("Overshoot", f(self.overshoot_pct, "%.1f", " %")),
             ("Settling 2%", f(self.settling_ms, "%.1f", " ms") if self.settling_ms is not None
              else "> %.0f ms" % self.window_ms),
-            ("Galat tunak", f(self.ess_mv, "%+.0f", " mV")),
-            ("Arus puncak", f(self.i_peak, "%.2f", " A")),
-            ("Noise Vo (1 sigma)", f(self.noise_mv, "%.1f", " mV")),
-            ("Duty jenuh", "ya, aktuator mentok" if self.duty_sat else "tidak"),
+            ("Steady-state error", f(self.ess_mv, "%+.0f", " mV")),
+            ("Peak current", f(self.i_peak, "%.2f", " A")),
+            ("Vo noise (1 sigma)", f(self.noise_mv, "%.1f", " mV")),
+            ("Duty saturated", "yes, actuator maxed" if self.duty_sat else "no"),
         ]
 
 
 def step_metrics(cap: Capture) -> StepMetrics | None:
-    """Metrik respons step. None bila rekaman tidak berisi step yang jelas."""
+    """Step response metrics. Returns None if capture has no clear step."""
     if len(cap) < 20:
         return None
     t = cap.t_ms
@@ -98,33 +98,33 @@ def step_metrics(cap: Capture) -> StepMetrics | None:
 
 
 def blackbox_summary(cap: Capture) -> list[str]:
-    """Ringkasan kotak hitam: apa yang terjadi sesaat sebelum fault."""
+    """Blackbox summary: what happened immediately before a fault."""
     pre = [i for i, k in enumerate(cap.k) if k < 0]
     if not pre:
-        return ["Rekaman tidak berisi data sebelum pemicu."]
-    last = pre[-min(len(pre), max(4, int(cap.hz * 0.01))):]   # 10 ms terakhir
+        return ["Capture contains no pre-trigger data."]
+    last = pre[-min(len(pre), max(4, int(cap.hz * 0.01))):]   # final 10 ms
     out = []
     ia = [cap.ia[i] for i in last]
     ipk = [cap.ipk[i] for i in last]
     vo = [cap.vo[i] for i in last]
     du = [cap.duty[i] for i in last]
     ms = len(last) * 1000.0 / cap.hz
-    out.append("Fault: %s. Data %d sampel sebelum pemicu (%.0f ms)." %
+    out.append("Fault: %s. Data: %d pre-trigger samples (%.0f ms)." %
                (cap.header.get("fault", "?"), len(pre), len(pre) * 1000.0 / cap.hz))
-    out.append("%.0f ms terakhir sebelum fault: Vo %.3f sampai %.3f V, duty %.1f sampai %.1f %%." %
+    out.append("Last %.0f ms before fault: Vo %.3f to %.3f V, duty %.1f to %.1f %%." %
                (ms, min(vo), max(vo), min(du) * 100, max(du) * 100))
-    out.append("Arus rata-rata %.3f sampai %.3f A, sampel puncak tertinggi %.3f A." %
+    out.append("Average current %.3f to %.3f A, highest peak sample %.3f A." %
                (min(ia), max(ia), max(ipk)))
     ratio_gap = max(ipk) - max(ia)
     if ratio_gap > 0.8:
-        out.append("Sampel puncak jauh di atas rata-rata (selisih %.2f A). Bila rata-rata tetap rendah "
-                   "sampai trip: spike/ringing sesaat. Bila rata-rata ikut naik di sampel terakhir: "
-                   "arus beban naik sangat cepat (hubung singkat)." % ratio_gap)
+        out.append("Peak sample far above average (gap %.2f A). If average stayed low until "
+                   "trip: transient spike/ringing. If average also rose on final samples: "
+                   "load current ramped very rapidly (short circuit)." % ratio_gap)
     elif max(ia) > 0.5 * max(ipk) and max(ia) > 0.3:
-        out.append("Rata-rata dan puncak sama tinggi: arus memang naik, bukan sekadar noise.")
+        out.append("Average and peak both elevated: real current surge, not just noise.")
     if max(du) < 0.025:
-        out.append("Duty di bawah 2.5 %: konverter bekerja di beban sangat ringan / DCM (firmware sejak "
-                   "sesi 2026-12-04 memakai burst dengan on-time minimum, bukan pulsa sempit).")
+        out.append("Duty below 2.5 %: converter running at very light load / DCM (firmware since "
+                   "session 2026-12-04 uses burst mode with minimum on-time rather than narrow pulses).")
     return out
 
 
@@ -163,53 +163,53 @@ def load_capture_csv(path: str) -> Capture:
 
 
 def diagnose(d, par: dict, trip: dict | None = None, hist=None) -> list[tuple[str, str]]:
-    """Pemeriksaan otomatis atas telemetri terakhir.
+    """Automated diagnostics on latest telemetry.
 
-    d: Dat terakhir (atau None), par: hasil PAR, trip: EVT,TRIP terakhir,
-    hist: urutan Dat beberapa detik terakhir (opsional, untuk tren).
-    Mengembalikan [(tingkat, teks)], tingkat = ok | warn | err | muted.
+    d: latest Dat (or None), par: parsed PAR dict, trip: latest EVT,TRIP,
+    hist: sequence of recent Dat samples (optional, for trend checks).
+    Returns [(level, text)], level = ok | warn | err | muted.
     """
     from .protocol import FAULT_HINTS
     if d is None:
-        return [("muted", "Menunggu telemetri dari perangkat.")]
+        return [("muted", "Waiting for telemetry from device.")]
     out = []
     if par.get("ina") == 0:
-        out.append(("warn", "INA219 tidak terdeteksi (ina=0): nilai V/I INA dan acuan CAL otomatis tidak tersedia."))
-    # ACS712-20A: noise dan offset ~0.1-0.2 A itu normal; peringatan hanya bila jelas bergeser
+        out.append(("warn", "INA219 not detected (ina=0): INA V/I readings and auto CAL reference unavailable."))
+    # ACS712-20A: ~0.1-0.2 A noise/offset is normal; warn only on obvious offset shift
     if d.state == 0 and d.ia < -0.5:
-        out.append(("warn", "Arus ACS negatif (%.2f A) saat IDLE. Cek GND sensor lalu jalankan ZERO." % d.ia))
+        out.append(("warn", "Negative ACS current (%.2f A) while IDLE. Check sensor GND then run ZERO." % d.ia))
     if d.state == 0 and d.ia > 0.5:
-        out.append(("warn", "Arus ACS %.2f A padahal output mati: offset bergeser, jalankan ZERO." % d.ia))
+        out.append(("warn", "ACS reads %.2f A while output is OFF: offset drifted, run ZERO." % d.ia))
     uvlo = par.get("uvlo")
     if isinstance(uvlo, float) and 0.3 < d.vin < uvlo:
-        out.append(("warn", "Vin %.2f V di bawah UVLO %.1f V: perintah ON akan ditolak." % (d.vin, uvlo)))
+        out.append(("warn", "Vin %.2f V below UVLO %.1f V: ON command will be rejected." % (d.vin, uvlo)))
     if d.vin > 0.3 and d.vin - d.vout < 11.0 and d.state in (0, 1):
-        out.append(("warn", "Vin - Vo = %.1f V < 11 V: PRECHARGE menunggu bootstrap IR2113 terisi "
-                    "(trip BOOTSTRAP setelah 10 s)." % (d.vin - d.vout)))
+        out.append(("warn", "Vin - Vo = %.1f V < 11 V: PRECHARGE waiting for IR2113 bootstrap charge "
+                    "(BOOTSTRAP trips after 10 s)." % (d.vin - d.vout)))
     if d.fault != 0:
-        out.append(("err", "Fault aktif: %s. %s" % (d.fault_name, FAULT_HINTS.get(d.fault_name, ""))))
+        out.append(("err", "Active fault: %s. %s" % (d.fault_name, FAULT_HINTS.get(d.fault_name, ""))))
         if d.fault_name == "OCP_PEAK" and trip:
-            out.append(("err", "Trip terakhir: sampel puncak %s A (batas %s A), rata-rata %s A, Vo %s V, duty %s %%."
+            out.append(("err", "Last trip: peak sample %s A (limit %s A), average %s A, Vo %s V, duty %s %%."
                         % (trip.get("ipk", "?"), trip.get("itrip", "?"), trip.get("iavg", "?"),
                            trip.get("vo", "?"), trip.get("duty", "?"))))
             try:
                 if float(trip["ipk"]) - float(trip["iavg"]) > 1.0:
-                    out.append(("warn", "Puncak jauh di atas rata-rata jendela ADC: arus naik sangat cepat (hubung "
-                                "singkat) atau spike sesaat. Lihat kotak hitam di Scope untuk membedakan."))
+                    out.append(("warn", "Peak far above ADC window average: rapid current rise (short "
+                                "circuit) or transient spike. Check Scope blackbox to distinguish."))
             except (KeyError, ValueError):
                 pass
     if d.state == 2:
         err = d.vout - d.vset
         if abs(err) > max(0.3, d.vset * 0.1) and d.mode == 0:
-            out.append(("warn", "Output menyimpang %.2f V dari setpoint di mode CV." % err))
+            out.append(("warn", "Output deviates %.2f V from setpoint in CV mode." % err))
         io = d.iina if par.get("ina") != 0 else d.ia
         if d.mode == 1:
-            out.append(("muted", "Mode CC: arus dibatasi %.2f A, Vo turun mengikuti beban (%.2f ohm)."
+            out.append(("muted", "CC mode: current limited at %.2f A, Vo tracking load (%.2f ohm)."
                         % (d.ilim, d.vout / io if io > 0.05 else float("nan"))))
         if d.duty >= 89.5:
-            out.append(("warn", "Duty %.1f %% di batas 90 %%: Vin terlalu rendah untuk setpoint ini." % d.duty))
+            out.append(("warn", "Duty %.1f %% at 90 %% ceiling: Vin too low for this setpoint." % d.duty))
         if par.get("ina") and d.vina > 1.0 and abs(d.vina - d.vout) > max(0.15, 0.03 * d.vout):
-            out.append(("warn", "ADC (%.2f V) dan INA219 (%.2f V) berbeda %.2f V: pertimbangkan CAL VO."
+            out.append(("warn", "ADC (%.2f V) and INA219 (%.2f V) differ by %.2f V: consider CAL VO."
                         % (d.vout, d.vina, d.vout - d.vina)))
         if hist and len(hist) > 20:
             vs = [h.vout for h in hist[-30:] if h.state == 2]
@@ -217,23 +217,23 @@ def diagnose(d, par: dict, trip: dict | None = None, hist=None) -> list[tuple[st
                 m = sum(vs) / len(vs)
                 sd = math.sqrt(sum((v - m) ** 2 for v in vs) / (len(vs) - 1))
                 if sd > max(0.05, 0.01 * m):
-                    out.append(("warn", "Vo berfluktuasi (sigma %.0f mV dalam 3 s): cek gain PI atau beban." % (sd * 1000)))
+                    out.append(("warn", "Vo fluctuating (sigma %.0f mV in 3 s): check PI gains or load." % (sd * 1000)))
     for k in ("uerr", "udrop"):
         v = par.get(k)
         if isinstance(v, float) and v > 0:
-            out.append(("muted", "Tautan ESP: %d baris %s." % (v, "rusak dibuang" if k == "uerr" else "tidak muat buffer")))
+            out.append(("muted", "ESP link: %d lines %s." % (v, "corrupt/dropped" if k == "uerr" else "buffer overflow")))
     isr, avg, miss = par.get("isr"), par.get("isravg"), par.get("miss")
     period_us = 1e6 / CTRL_HZ
     if isinstance(miss, float) and miss > 0:
-        out.append(("warn", "%d tick kontrol terlewat sejak boot: CPU tidak mengejar (isr maks %s us, rata-rata %s us, "
-                    "periode %.0f us)." % (miss, "%.1f" % isr if isinstance(isr, float) else "?",
-                                           "%.1f" % avg if isinstance(avg, float) else "?", period_us)))
+        out.append(("warn", "%d control ticks missed since boot: CPU overloaded (max isr %s us, avg %s us, "
+                    "period %.0f us)." % (miss, "%.1f" % isr if isinstance(isr, float) else "?",
+                                          "%.1f" % avg if isinstance(avg, float) else "?", period_us)))
     elif isinstance(avg, float) and avg > 0.6 * period_us:
-        out.append(("warn", "Rata-rata ISR kontrol %.1f us dari periode %.0f us (%.0f %%): sisa CPU tipis."
+        out.append(("warn", "Average control ISR %.1f us of %.0f us period (%.0f %%): low CPU headroom."
                     % (avg, period_us, 100 * avg / period_us)))
     elif isinstance(isr, float) and isr > 0.9 * period_us and not isinstance(avg, float):
-        out.append(("warn", "ISR kontrol terlama %.1f us dari periode %.0f us (%.0f %%): sisa CPU tipis "
-                    "(angka ini memuat waktu USB yang menyela)." % (isr, period_us, 100 * isr / period_us)))
+        out.append(("warn", "Longest control ISR %.1f us of %.0f us period (%.0f %%): low CPU headroom "
+                    "(includes USB interrupt preemption)." % (isr, period_us, 100 * isr / period_us)))
     if not any(t in ("warn", "err") for t, _ in out):
-        out.insert(0, ("ok", "Tidak ada anomali pada data terakhir."))
+        out.insert(0, ("ok", "No anomalies in latest telemetry."))
     return out

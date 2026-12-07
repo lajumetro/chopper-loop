@@ -1,11 +1,11 @@
-"""Buck Monitor 2: GUI desktop closed-loop buck converter.
+"""Buck Monitor 2: closed-loop buck converter desktop GUI.
 
-    python buck_monitor.py            buka dengan jalur terakhir (default: simulasi)
-    python buck_monitor.py --sim      langsung jalankan simulator (tanpa board)
-    python buck_monitor.py --usb      mulai di mode USB
-    python buck_monitor.py --wifi     mulai di mode WiFi (ESP32-C3 bridge)
+    python buck_monitor.py            open with last used transport (default: simulation)
+    python buck_monitor.py --sim      launch simulator directly (no board required)
+    python buck_monitor.py --usb      start in USB mode
+    python buck_monitor.py --wifi     start in WiFi mode (ESP32-C3 bridge)
 
-Butuh Python 3.9+, Tkinter, pyserial (untuk USB). matplotlib opsional (ekspor PNG).
+Requires Python 3.9+, Tkinter, pyserial (for USB). matplotlib optional (PNG export).
 """
 import os
 import sys

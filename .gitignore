@@ -2,21 +2,21 @@
 __pycache__/
 *.pyc
 
-# build uji host dan rekaman lokal GUI
+# Host test builds and local GUI recordings
 tests/build/
 gui/recordings/
 
-# shortcut Windows (path lokal)
+# Windows shortcuts (contain local paths)
 *.lnk
 
-# password WiFi ESP (salin secrets.example.h -> secrets.h)
+# ESP WiFi credentials (copy secrets.example.h -> secrets.h)
 firmware/esp_bridge/secrets.h
 
-# file lokal Arduino IDE (berisi path komputer)
+# Local Arduino IDE files (contain local paths)
 .arduino-sketch-vault.json
 build/
 
-# KiCad: backup otomatis, lock, cache, setelan tampilan lokal
+# KiCad: auto-backups, lock files, cache, local view settings
 *-backups/
 *.lck
 _autosave-*
@@ -24,11 +24,11 @@ _autosave-*
 fp-info-cache
 *.bak
 
-# model 3D besar (kecuali preview interaktif PCB aktif dalam Binary STL)
+# Large 3D models (except interactive active PCB preview in Binary STL)
 *.stl
 !hardware/buck_converter_3d.stl
 
-# aset yang tidak dipublikasikan di repo publik (tetap tersimpan di lokal)
+# Private assets excluded from the public repository (kept locally)
 firmware/
 tests/
 docs/make_figures.py
@@ -37,7 +37,7 @@ hardware/kicad/
 hardware/schematic.pdf
 hardware/pcb_copper_mirrored_print.pdf
 
-# OS / editor
+# OS / editors
 Thumbs.db
 desktop.ini
 .DS_Store

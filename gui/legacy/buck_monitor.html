@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -262,25 +262,25 @@
     <span class="brand-mark" aria-hidden="true">BC</span>
     <div>
       <h1>Buck Monitor</h1>
-      <p class="sub">Telemetri serial plant buck converter</p>
+      <p class="sub">Buck converter plant serial telemetry</p>
     </div>
   </div>
   <div class="conn">
     <span class="conn-state" role="status" aria-live="polite">
       <span id="connDot" class="conn-dot" aria-hidden="true"></span>
-      <span id="connState">Terputus</span>
+      <span id="connState">Disconnected</span>
     </span>
-    <button id="btnConnect" type="button" class="btn btn-primary">Hubungkan</button>
+    <button id="btnConnect" type="button" class="btn btn-primary">Connect</button>
   </div>
 </header>
 
 <main class="wrap">
-  <p class="hint">Butuh Chrome atau Edge. Klik Hubungkan, pilih port USB (baud 115200). Browser tidak menampilkan nama COM, hanya VID:PID.</p>
-  <p id="statusLine" class="status-line" role="status" aria-live="polite">Belum terhubung.</p>
+  <p class="hint">Requires Chrome or Edge. Click Connect and select the USB port (115200 baud). The browser displays VID:PID instead of COM port names.</p>
+  <p id="statusLine" class="status-line" role="status" aria-live="polite">Not connected.</p>
 
-  <section class="hero" aria-label="Nilai utama">
+  <section class="hero" aria-label="Primary readings">
     <div class="vout">
-      <span class="label">Tegangan keluaran</span>
+      <span class="label">Output voltage</span>
       <div class="big">
         <span id="vout" class="num">--</span>
         <span class="unit">V</span>
@@ -288,47 +288,47 @@
       <span class="setpoint">setpoint <span id="vset" class="mono">--</span> V</span>
     </div>
     <div class="statecol">
-      <span id="stateChip" class="chip off">TERPUTUS</span>
+      <span id="stateChip" class="chip off">DISCONNECTED</span>
       <span id="modeText" class="meta">mode --</span>
       <span id="faultText" class="meta">fault --</span>
       <span id="uptime" class="meta">uptime --</span>
     </div>
   </section>
 
-  <section class="readouts" aria-label="Pengukuran">
+  <section class="readouts" aria-label="Measurements">
     <div class="cell"><span class="k">Vin</span><span id="mVin" class="v">--<span class="u">V</span></span></div>
-    <div class="cell"><span class="k">Arus ACS</span><span id="mIacs" class="v">--<span class="u">A</span></span></div>
+    <div class="cell"><span class="k">ACS current</span><span id="mIacs" class="v">--<span class="u">A</span></span></div>
     <div class="cell"><span class="k">V INA219</span><span id="mVina" class="v">--<span class="u">V</span></span></div>
     <div class="cell"><span class="k">I INA219</span><span id="mIina" class="v">--<span class="u">A</span></span></div>
-    <div class="cell"><span class="k">Daya keluar</span><span id="mPout" class="v">--<span class="u">W</span></span></div>
+    <div class="cell"><span class="k">Output power</span><span id="mPout" class="v">--<span class="u">W</span></span></div>
     <div class="cell"><span class="k">Duty</span><span id="mDuty" class="v">--<span class="u">%</span></span></div>
   </section>
 
-  <section class="charts" aria-label="Grafik waktu">
+  <section class="charts" aria-label="Time-series charts">
     <figure>
       <figcaption>
-        <span>Keluaran vs setpoint (V)</span>
+        <span>Output vs setpoint (V)</span>
         <span class="legend">
           <span style="color: var(--accent)"><i class="swatch" aria-hidden="true"></i>Vout</span>
           <span style="color: var(--muted)"><i class="swatch dash" aria-hidden="true"></i>Vset</span>
         </span>
       </figcaption>
-      <canvas id="chartV" role="img" aria-label="Grafik tegangan keluaran dan setpoint terhadap waktu"></canvas>
+      <canvas id="chartV" role="img" aria-label="Output voltage and setpoint over time chart"></canvas>
     </figure>
     <figure>
       <figcaption>
-        <span>Arus (A)</span>
+        <span>Current (A)</span>
         <span class="legend">
           <span style="color: var(--teal)"><i class="swatch" aria-hidden="true"></i>I ACS</span>
           <span style="color: var(--idle)"><i class="swatch dash" aria-hidden="true"></i>I INA</span>
         </span>
       </figcaption>
-      <canvas id="chartI" role="img" aria-label="Grafik arus ACS dan INA219 terhadap waktu"></canvas>
+      <canvas id="chartI" role="img" aria-label="ACS and INA219 current over time chart"></canvas>
     </figure>
   </section>
 
-  <section class="controls" aria-label="Kontrol perangkat">
-    <h2>Kontrol</h2>
+  <section class="controls" aria-label="Device controls">
+    <h2>Control</h2>
     <div class="row">
       <button id="btnOn" type="button" class="btn btn-primary cmd">ON</button>
       <button id="btnOff" type="button" class="btn btn-danger cmd">OFF</button>
@@ -338,39 +338,39 @@
         <label for="inVset">VSET (V)</label>
         <input id="inVset" class="cmd" type="number" min="0" max="12" step="0.1" inputmode="decimal">
       </div>
-      <button id="btnVset" type="button" class="btn cmd">Terapkan</button>
+      <button id="btnVset" type="button" class="btn cmd">Apply</button>
       <div class="field">
         <label for="inIlim">ILIM (A)</label>
         <input id="inIlim" class="cmd" type="number" min="0.1" max="3" step="0.05" inputmode="decimal">
       </div>
-      <button id="btnIlim" type="button" class="btn cmd">Terapkan</button>
+      <button id="btnIlim" type="button" class="btn cmd">Apply</button>
       <div class="field">
         <label for="inSlew">SLEW (V/s)</label>
         <input id="inSlew" class="cmd" type="number" min="0.1" max="100" step="0.5" inputmode="decimal">
       </div>
-      <button id="btnSlew" type="button" class="btn cmd">Terapkan</button>
+      <button id="btnSlew" type="button" class="btn cmd">Apply</button>
     </div>
-    <p class="hint">Perintah dikirim apa adanya ke firmware. Penolakan muncul di log sebagai ERR, misalnya ERR SENSOR atau ERR UVLO.</p>
+    <p class="hint">Commands are sent verbatim to the firmware. Rejections appear in the log as ERR, for example ERR SENSOR or ERR UVLO.</p>
   </section>
 
-  <section class="panel" aria-label="Pemeriksaan otomatis">
-    <div class="panel-head"><h2>Pemeriksaan otomatis</h2></div>
+  <section class="panel" aria-label="Automated checks">
+    <div class="panel-head"><h2>Automated checks</h2></div>
     <ul id="analysisList" class="analysis-list">
-      <li><span class="tag info">INFO</span><span class="msg">Menunggu telemetri dari perangkat.</span></li>
+      <li><span class="tag info">INFO</span><span class="msg">Waiting for device telemetry.</span></li>
     </ul>
   </section>
 
-  <section class="panel" aria-label="Log peristiwa">
+  <section class="panel" aria-label="Event log">
     <div class="panel-head">
-      <h2>Log peristiwa</h2>
-      <button id="btnClearLog" type="button" class="btn">Bersihkan</button>
+      <h2>Event log</h2>
+      <button id="btnClearLog" type="button" class="btn">Clear</button>
     </div>
     <ol id="logList" class="log-list"></ol>
   </section>
 </main>
 
 <noscript>
-  <p style="padding:16px 20px;color:#B91C1C">Aplikasi ini butuh JavaScript.</p>
+  <p style="padding:16px 20px;color:#B91C1C">This application requires JavaScript.</p>
 </noscript>
 
 <script>
@@ -450,14 +450,14 @@
         var pid = info.usbProductId.toString(16).toUpperCase().padStart(4, "0");
         return base + " (" + vid + ":" + pid + ")";
       }
-    } catch (e) { /* getInfo tidak wajib ada */ }
+    } catch (e) { /* getInfo is optional */ }
     return base;
   }
 
   function setChip(state) {
     var chip = $("stateChip");
     if (!(state >= 0 && state <= 3)) {
-      chip.textContent = "TERPUTUS";
+      chip.textContent = "DISCONNECTED";
       chip.className = "chip off";
       return;
     }
@@ -482,14 +482,14 @@
     ft.textContent = "fault --"; ft.className = "meta";
     $("uptime").textContent = "uptime --";
     $("analysisList").innerHTML =
-      '<li><span class="tag info">INFO</span><span class="msg">Menunggu telemetri dari perangkat.</span></li>';
+      '<li><span class="tag info">INFO</span><span class="msg">Waiting for device telemetry.</span></li>';
     scheduleRender();
   }
 
   function send(cmd) {
-    if (!writer) { setStatus("Belum terhubung. Klik Hubungkan dulu.", "error"); return false; }
+    if (!writer) { setStatus("Not connected. Click Connect first.", "error"); return false; }
     writer.write(encoder.encode(cmd + "\n")).catch(function (e) {
-      setStatus("Gagal mengirim: " + e.message, "error");
+      setStatus("Send failed: " + e.message, "error");
     });
     log(cmd, "tx", "TX");
     return true;
@@ -497,39 +497,39 @@
 
   async function connect() {
     if (!("serial" in navigator)) {
-      setConn("error", "Tidak didukung");
-      setStatus("Browser ini tidak punya Web Serial. Buka file ini di Chrome atau Edge.", "error");
+      setConn("error", "Unsupported");
+      setStatus("This browser does not support Web Serial. Open this file in Chrome or Edge.", "error");
       return;
     }
     try {
-      setConn("loading", "Memilih port");
+      setConn("loading", "Selecting port");
       port = await navigator.serial.requestPort();
     } catch (e) {
-      if (e && e.name === "NotFoundError") { setConn("off", "Batal"); setStatus("Pemilihan port dibatalkan.", "info"); }
-      else { setConn("error", "Gagal"); setStatus("Gagal memilih port: " + e.message, "error"); }
+      if (e && e.name === "NotFoundError") { setConn("off", "Cancelled"); setStatus("Port selection cancelled.", "info"); }
+      else { setConn("error", "Failed"); setStatus("Failed to select port: " + e.message, "error"); }
       port = null;
       return;
     }
     try {
       await port.open({ baudRate: 115200, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none" });
     } catch (e) {
-      setConn("error", "Gagal");
-      setStatus("Gagal membuka port: " + e.message + ". Tutup Serial Monitor lain yang memakai port ini.", "error");
+      setConn("error", "Failed");
+      setStatus("Failed to open port: " + e.message + ". Close any other Serial Monitor using this port.", "error");
       port = null;
       return;
     }
     try { writer = port.writable.getWriter(); }
-    catch (e) { setStatus("Port tidak bisa ditulis: " + e.message, "error"); }
+    catch (e) { setStatus("Port is not writable: " + e.message, "error"); }
 
     connected = true; keepReading = true;
     lastDataMs = Date.now(); gotData = false; silent = false;
     resetView();
     var btn = $("btnConnect");
-    btn.textContent = "Putuskan";
+    btn.textContent = "Disconnect";
     btn.classList.remove("btn-primary");
     btn.classList.add("btn-danger");
-    setConn("on", describePort("Terhubung"));
-    setStatus("Port terbuka. Menunggu telemetri...", "info");
+    setConn("on", describePort("Connected"));
+    setStatus("Port open. Waiting for telemetry...", "info");
     setControlsEnabled(true);
     readLoop(port);
     send("ID");
@@ -539,24 +539,24 @@
 
   async function disconnect() {
     keepReading = false;
-    try { if (reader) await reader.cancel(); } catch (e) { /* sudah lepas */ }
+    try { if (reader) await reader.cancel(); } catch (e) { /* already released */ }
     await new Promise(function (r) { setTimeout(r, 60); });
     await shutdown();
-    setStatus("Terputus.", "info");
+    setStatus("Disconnected.", "info");
   }
 
   async function shutdown() {
     keepReading = false;
-    try { if (writer) writer.releaseLock(); } catch (e) { /* sudah lepas */ }
+    try { if (writer) writer.releaseLock(); } catch (e) { /* already released */ }
     writer = null;
-    try { if (port) await port.close(); } catch (e) { /* sudah tutup */ }
+    try { if (port) await port.close(); } catch (e) { /* already closed */ }
     port = null; reader = null; connected = false;
     setControlsEnabled(false);
     var btn = $("btnConnect");
-    btn.textContent = "Hubungkan";
+    btn.textContent = "Connect";
     btn.classList.add("btn-primary");
     btn.classList.remove("btn-danger");
-    setConn("off", "Terputus");
+    setConn("off", "Disconnected");
     resetView();
   }
 
@@ -576,16 +576,16 @@
           }
         }
       } catch (e) {
-        if (keepReading) setStatus("Baca gagal: " + e.message, "error");
+        if (keepReading) setStatus("Read failed: " + e.message, "error");
       } finally {
-        try { r.releaseLock(); } catch (e) { /* sudah lepas */ }
+        try { r.releaseLock(); } catch (e) { /* already released */ }
         if (reader === r) reader = null;
       }
     }
     if (keepReading) {
       await shutdown();
-      setConn("error", "Terputus");
-      setStatus("Perangkat terputus. Cabut dan hubungkan ulang.", "error");
+      setConn("error", "Disconnected");
+      setStatus("Device disconnected. Unplug and reconnect.", "error");
     }
   }
 
@@ -624,7 +624,7 @@
     var firstOrRecovered = !gotData || silent;
     gotData = true; silent = false;
     lastDat = d;
-    if (firstOrRecovered) setStatus("Menerima telemetri.", "info");
+    if (firstOrRecovered) setStatus("Receiving telemetry.", "info");
 
     $("vout").textContent = fmt(d.vout, 3);
     $("vout").classList.remove("placeholder");
@@ -668,39 +668,39 @@
     if (document.activeElement !== $("inVset") && isFinite(par.vset)) $("inVset").value = par.vset;
     if (document.activeElement !== $("inIlim") && isFinite(par.ilim)) $("inIlim").value = par.ilim;
     if (document.activeElement !== $("inSlew") && isFinite(par.slew)) $("inSlew").value = par.slew;
-    log("parameter diperbarui", "ok", "PAR");
+    log("parameters updated", "ok", "PAR");
     scheduleRender();
   }
 
   function renderAnalysis() {
     var list = $("analysisList");
     if (!lastDat) {
-      list.innerHTML = '<li><span class="tag info">INFO</span><span class="msg">Menunggu telemetri dari perangkat.</span></li>';
+      list.innerHTML = '<li><span class="tag info">INFO</span><span class="msg">Waiting for device telemetry.</span></li>';
       return;
     }
     var d = lastDat;
     var items = [];
 
     if (par.ina === 0) {
-      items.push(["warn", "INA219 tidak terdeteksi (ina=0). Nilai V dan I dari INA diabaikan."]);
+      items.push(["warn", "INA219 not detected (ina=0). INA V and I readings ignored."]);
     }
     if (d.state === 0 && d.ia < -0.2) {
-      items.push(["warn", "Arus ACS negatif (" + d.ia.toFixed(2) + " A) saat IDLE. Cek GND sensor lalu jalankan ZERO."]);
+      items.push(["warn", "Negative ACS current (" + d.ia.toFixed(2) + " A) while IDLE. Check sensor GND then run ZERO."]);
     }
     if (isFinite(par.uvlo) && d.vin > 0.3 && d.vin < par.uvlo) {
-      items.push(["warn", "Vin " + d.vin.toFixed(2) + " V di bawah UVLO " + par.uvlo.toFixed(1) + " V. Perintah ON akan ditolak."]);
+      items.push(["warn", "Vin " + d.vin.toFixed(2) + " V is below UVLO " + par.uvlo.toFixed(1) + " V. ON command will be rejected."]);
     }
     if (d.fault !== 0) {
-      items.push(["err", "Fault aktif: " + (FAULT_NAMES[d.fault] || d.fault) + " (" + d.fault + ")."]);
+      items.push(["err", "Active fault: " + (FAULT_NAMES[d.fault] || d.fault) + " (" + d.fault + ")."]);
     }
     if (d.state === 2 && Math.abs(d.vout - d.vset) > Math.max(0.3, d.vset * 0.1)) {
-      items.push(["warn", "Output menyimpang dari setpoint: " + (d.vout - d.vset).toFixed(2) + " V."]);
+      items.push(["warn", "Output deviates from setpoint: " + (d.vout - d.vset).toFixed(2) + " V."]);
     }
     if (d.duty >= 89.5) {
-      items.push(["warn", "Duty " + d.duty.toFixed(1) + "% mendekati batas 90%."]);
+      items.push(["warn", "Duty " + d.duty.toFixed(1) + "% approaching 90% limit."]);
     }
     if (!items.length) {
-      items.push(["ok", "Tidak ada anomali pada data terakhir."]);
+      items.push(["ok", "No anomalies in latest data."]);
     }
 
     list.innerHTML = "";
@@ -708,7 +708,7 @@
       var li = document.createElement("li");
       var tag = document.createElement("span");
       tag.className = "tag " + it[0];
-      tag.textContent = it[0] === "err" ? "FAULT" : it[0] === "warn" ? "CEK" : "OK";
+      tag.textContent = it[0] === "err" ? "FAULT" : it[0] === "warn" ? "CHECK" : "OK";
       var msg = document.createElement("span");
       msg.className = "msg";
       msg.textContent = it[1];
@@ -775,7 +775,7 @@
       ctx.fillText("-" + spanS.toFixed(0) + " s", padL, h - 6);
     }
     ctx.textAlign = "right";
-    ctx.fillText("sekarang", padL + pw, h - 6);
+    ctx.fillText("now", padL + pw, h - 6);
 
     series.forEach(function (s) {
       if (!s || !s.values || !s.values.length) return;
@@ -798,7 +798,7 @@
       ctx.fillStyle = css("--muted");
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.font = '13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText("Menunggu data...", padL + pw / 2, padT + ph / 2);
+      ctx.fillText("Waiting for data...", padL + pw / 2, padT + ph / 2);
     }
   }
 
@@ -831,7 +831,7 @@
     var dt = Date.now() - lastDataMs;
     if (dt > 2500 && !silent) {
       silent = true;
-      setStatus("Terhubung, tetapi tidak ada data selama " + Math.round(dt / 1000) + " s. Cek aliran telemetri (RATE).", "error");
+      setStatus("Connected, but no data received for " + Math.round(dt / 1000) + " s. Check telemetry stream (RATE).", "error");
     }
   }
 
@@ -840,7 +840,7 @@
     var v = parseFloat(el.value);
     if (!isFinite(v)) {
       el.setAttribute("aria-invalid", "true");
-      setStatus("Nilai tidak valid. Masukkan angka.", "error");
+      setStatus("Invalid value. Enter a number.", "error");
       return;
     }
     el.removeAttribute("aria-invalid");
@@ -862,7 +862,7 @@
   $("btnSlew").addEventListener("click", function () { applyNum("inSlew", "SLEW"); });
   $("btnClearLog").addEventListener("click", function () {
     $("logList").innerHTML = "";
-    log("Log dibersihkan.", "info", "INF");
+    log("Log cleared.", "info", "INF");
   });
 
   window.addEventListener("resize", scheduleRender);
@@ -874,7 +874,7 @@
 
   setControlsEnabled(false);
   resetView();
-  log("Aplikasi siap.", "info", "INF");
+  log("Application ready.", "info", "INF");
 })();
 </script>
 </body>

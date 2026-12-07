@@ -1,13 +1,12 @@
-"""Tiga jalur ke firmware dengan satu antarmuka.
+"""Three transports to firmware behind a single interface.
 
-    SerialTransport  USB CDC STM32 (teks polos, 115200)
+    SerialTransport  STM32 USB CDC (plain text, 115200)
     WifiTransport    ESP32-C3 bridge: Server-Sent Events /events + GET /cmd?c=
-    SimTransport     BuckSim di thread (tanpa board)
+    SimTransport     BuckSim on a background thread (no hardware)
 
-Semua memanggil on_line(str) untuk tiap baris dari firmware dan on_status(str, err)
-untuk perubahan koneksi, keduanya dari thread latar: GUI wajib memindahkannya ke
-thread Tk (lihat App._poll). send() mengembalikan None bila terkirim, atau pesan
-kesalahan singkat.
+All call on_line(str) for each line from firmware and on_status(str, err) for
+connection changes, both from background threads: GUI must marshal them to the
+Tk thread (see App._poll). send() returns None on success or a short error message.
 """
 from __future__ import annotations
 
@@ -24,7 +23,7 @@ try:
     import serial
     from serial.tools import list_ports
     HAVE_SERIAL = True
-except Exception:                      # pyserial tidak terpasang: mode USB nonaktif
+except Exception:                      # pyserial not installed: USB mode disabled
     serial = None
     list_ports = None
     HAVE_SERIAL = False
@@ -54,7 +53,7 @@ class Transport:
 
 # --------------------------------------------------------------------- USB
 def list_serial_ports():
-    """[(device, deskripsi, is_stm)] dengan port STM32 di depan."""
+    """[(device, description, is_stm)] with STM32 ports sorted first."""
     if not HAVE_SERIAL:
         return []
     try:
@@ -85,11 +84,11 @@ class SerialTransport(Transport):
 
     def start(self):
         if not HAVE_SERIAL:
-            raise RuntimeError("pyserial belum terpasang (pip install pyserial)")
+            raise RuntimeError("pyserial is not installed (pip install pyserial)")
         self.ser = serial.Serial(self.port, BAUD, timeout=0.1, write_timeout=0.5)
         self.alive = True
         threading.Thread(target=self._reader, daemon=True).start()
-        # status "terhubung" diumumkan App setelah board menjawab sebagai BuckCtl
+        # "Connected" status is announced by App after the board replies as BuckCtl
 
     def _reader(self):
         buf = b""
@@ -109,12 +108,12 @@ class SerialTransport(Transport):
                 line = raw.decode("ascii", "replace").strip()
                 if line:
                     self.on_line(line)
-            if len(buf) > 4096:                    # sampah tanpa newline
+            if len(buf) > 4096:                    # garbage without newline
                 buf = b""
 
     def send(self, line):
         if not self.alive:
-            return "tidak terhubung"
+            return "not connected"
         try:
             with self._lock:
                 self.ser.write((line + "\n").encode("ascii", "replace"))
@@ -133,11 +132,11 @@ class SerialTransport(Transport):
 
 # -------------------------------------------------------------------- WiFi
 class WifiTransport(Transport):
-    """Klien ESP32 bridge. Telemetri lewat SSE, perintah lewat GET /cmd.
+    """ESP32 bridge client. Telemetry via SSE, commands via GET /cmd.
 
-    Balasan STM (OK maupun ERR) sudah ikut tersiar sebagai baris biasa, jadi
-    ack ok/err diabaikan. Ack timeout dan penolakan /cmd diubah menjadi baris
-    'ERR ESP_<alasan>' supaya GUI memprosesnya seperti penolakan firmware.
+    STM replies (both OK and ERR) are already broadcast as regular lines, so
+    ack ok/err is ignored. Ack timeout and /cmd rejections are converted into
+    'ERR ESP_<reason>' lines so GUI handles them identically to firmware errors.
     """
     kind = "wifi"
 
@@ -204,7 +203,7 @@ class WifiTransport(Transport):
 
     def send(self, line):
         if not self.alive:
-            return "tidak terhubung"
+            return "not connected"
         url = self.base + "/cmd?c=" + urllib.parse.quote(line)
 
         def go():
@@ -239,7 +238,7 @@ class SimTransport(Transport):
 
     @property
     def label(self):
-        return "Simulasi"
+        return "Simulation"
 
     @property
     def sim(self):
@@ -252,7 +251,7 @@ class SimTransport(Transport):
 
     def send(self, line):
         if not self.alive:
-            return "tidak berjalan"
+            return "not running"
         self.runner.send(line)
         return None
 

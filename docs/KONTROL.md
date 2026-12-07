@@ -1,145 +1,141 @@
-# Desain kontrol dan verifikasinya
+# Control Design and Verification
 
-Dokumen ini menjelaskan hukum kontrol firmware 1.4, kenapa ia menggantikan 1.3,
-dan bagaimana perbedaannya dibuktikan **sebelum** board diflash. Semua angka di
-bawah berasal dari uji firmware-in-the-loop dan simulasi, belum dari pengukuran
-hardware.
+This document describes the firmware 1.4 control law, why it replaced 1.3, and how the
+difference was verified **before** flashing the board. All numbers below come from
+firmware-in-the-loop (FIL) tests and simulation, not physical hardware measurements.
 
-> **Pembaruan 2026-12-04:** di chip, ISR 40 kHz terukur 28 us (periode 25 us), jadi
-> firmware sekarang berjalan di **20 kHz** (`NS` 6). Angka 40 kHz dan hasil harness di
-> bawah belum dihitung ulang untuk 20 kHz; tiga skenario preset Pi gagal di 20 kHz
-> sampai gain dituning ulang. Lihat `PROGRESS.md`, bagian "Sesi 2026-12-04".
+> **Update 2026-12-04:** on hardware, the 40 kHz ISR measured 28 us (25 us period), so
+> firmware now runs at **20 kHz** (`NS` = 6). The 40 kHz figures and harness results below
+> have not been recomputed for 20 kHz; three Pi preset scenarios failed at 20 kHz until
+> gains were retuned. See `PROGRESS.md`, "Session 2026-12-04".
 >
-> **Gain 20 kHz:** default tetap `VLOOP 1.0`, `ILOOP 0.8 800`, terbukti di hardware (Vo tenang).
-> Harness PC menyarankan `VLOOP 2.0`, `ILOOP 0.7 1000` (respons lonjakan sedikit lebih baik),
-> tetapi di board nyata itu berosilasi (sigma Vo 58 mV): harness tidak punya noise sensor dan
-> jitter. Jangan mengubah default hanya berdasarkan harness. Hasil nominal gain default di
-> harness: 0.4->2.5 A Vmin 4.57 V (Pi menandai undervoltage di 4.63 V), 0.4->5 A Vmin 3.96 V,
-> 5->0.4 A Vmax 6.69 V. Batas uji: lonjakan khas > 4.55 V, lonjakan penuh 5 A 3.9 sampai 6.7 V.
+> **20 kHz Gains:** defaults remain `VLOOP 1.0`, `ILOOP 0.8 800`, proven quiet on hardware.
+> PC harness sweeps suggested `VLOOP 2.0`, `ILOOP 0.7 1000` (slightly tighter step response),
+> but on the physical board it oscillated (Vo sigma 58 mV): the harness lacks sensor noise
+> and jitter. Never change firmware defaults solely from harness sweeps. Nominal default-gain
+> harness results: 0.4->2.5 A Vmin 4.57 V (Pi flags undervoltage at 4.63 V), 0.4->5 A
+> Vmin 3.96 V, 5->0.4 A Vmax 6.69 V. Test thresholds: typical step > 4.55 V, full 5 A
+> step 3.9 to 6.7 V.
 
 ## Target
 
-Board harus bisa menyalakan **Raspberry Pi** dari sumber 12 V, sampai **5 A**:
+The board must power a **Raspberry Pi** from a 12 V input up to **5 A**:
 
-| Kebutuhan | Nilai | Sumber |
+| Requirement | Value | Source |
 |---|---|---|
-| Tegangan di Pi | 5.1 V nominal, ditandai undervoltage di bawah ~4.63 V | spesifikasi catu daya resmi Pi |
-| Arus | Pi 4 sampai 3 A, Pi 5 sampai 5 A (dengan perangkat USB) | idem |
-| Sifat beban | lonjakan cepat ~1–2 A (boot, beban CPU, perangkat USB dicolok) | |
+| Voltage at Pi | 5.1 V nominal, undervoltage flagged below ~4.63 V | official Pi PSU spec |
+| Current | Pi 4 up to 3 A, Pi 5 up to 5 A (with USB peripherals) | ditto |
+| Load profile | fast ~1–2 A steps (boot, CPU burst, USB plug-in) | |
 
-Setelan yang dipakai: **VSET 5.2 V** (menutup rugi kabel), **ILIM 5.5 A**, **OVP 6.5 V**,
-**PWM 100 kHz**. Tombol *Preset Raspberry Pi* di tab Kontrol mengirim semuanya.
+Preset settings: **VSET 5.2 V** (compensates cable loss), **ILIM 5.5 A**, **OVP 6.5 V**,
+**PWM 100 kHz**. The *Raspberry Pi Preset* button in the Control tab sends all of these.
 
 ## Plant
 
-| Besaran | Nilai | Catatan |
+| Quantity | Value | Notes |
 |---|---|---|
-| L1 / C1 | 47 uH / 220 uF | dikunci spesifikasi tugas (sama dengan XL4015) |
-| Resonansi LC | 1/(2 pi sqrt(LC)) = 1.56 kHz | |
-| Riak iL, Vin 12 V, Vo 5.2 V | 1.74 A p-p di 40 kHz, 0.69 A p-p di 100 kHz | |
-| Batas arus kontinu (CCM) | 0.87 A di 40 kHz, 0.35 A di 100 kHz | di bawahnya induktor DCM |
-| Riak Vo dari ESR 0.12 ohm | 208 mV p-p di 40 kHz, 83 mV p-p di 100 kHz | |
-| ADC | scan 3 kanal kontinu, 8.16 us per scan, DMA melingkar | |
+| L1 / C1 | 47 uH / 220 uF | locked by assignment specification (matches XL4015) |
+| LC resonance | 1/(2 pi sqrt(LC)) = 1.56 kHz | |
+| iL ripple, Vin 12 V, Vo 5.2 V | 1.74 A p-p at 40 kHz, 0.69 A p-p at 100 kHz | |
+| CCM boundary | 0.87 A at 40 kHz, 0.35 A at 100 kHz | inductor enters DCM below this |
+| Vo ripple from 0.12 ohm ESR | 208 mV p-p at 40 kHz, 83 mV p-p at 100 kHz | |
+| ADC | continuous 3-channel scan, 8.16 us/scan, circular DMA | |
 
-Satu batas fisik menentukan semuanya. Saat beban melonjak sebesar dI, kapasitor
-C1 menanggung selisih arus sampai kontroler bereaksi:
+One physical limit dictates everything. When load current jumps by dI, output capacitor C1
+absorbs the mismatch until the controller reacts:
 
 ```
-dV  ~  dI x t_reaksi / C          (ditambah ESR x dI)
+dV  ~  dI x t_react / C          (plus ESR x dI)
 ```
 
-Untuk dI = 2.1 A dan C = 220 uF, setiap 100 us waktu reaksi memakan ~1 V.
-Karena L dan C tidak boleh diubah, satu-satunya jalan adalah memperpendek t_reaksi.
+For dI = 2.1 A and C = 220 uF, every 100 us of reaction delay costs ~1 V.
+Since L and C cannot be changed, the only path forward is shortening t_react.
 
-## Kenapa hukum kontrol 1.3 tidak cukup
+## Why Control Law 1.3 Was Not Enough
 
-Firmware 1.3 memakai PI tegangan tunggal pada 4 kHz (dua loop CV/CC dengan
-min-selector, lihat *Riwayat* di bawah). Kp loop tegangan hanya 0.1 V/V, jadi
-responsnya nyaris murni integral, dan satu tick sudah 250 us. Pada profil Pi
-di harness firmware-in-the-loop:
+Firmware 1.3 used a single 4 kHz voltage PI loop (two CV/CC loops with a min-selector; see
+*History* below). Voltage Kp was only 0.1 V/V, making the response almost purely integral,
+and a single tick was already 250 us. On the Pi profile in the FIL harness:
 
-| Lonjakan (VSET 5.2 V) | 1.3 @ 40 kHz (default 1.3) | 1.3 @ 100 kHz | **1.4 @ 100 kHz** |
+| Step (VSET 5.2 V) | 1.3 @ 40 kHz (1.3 default) | 1.3 @ 100 kHz | **1.4 @ 100 kHz** |
 |---|---|---|---|
 | 0.4 -> 2.5 A, Vmin | 3.23 V | 4.58 V | **4.76 V** |
 | 2.5 -> 0.4 A, Vmax | 6.58 V | 6.10 V | **5.68 V** |
-| 0.4 -> 5.0 A | Vmin 2.51 V | trip OCP_PEAK | **Vmin 4.30 V, tanpa fault** |
-| Waktu pulih (+-0.1 V) | ~25 ms | ~5 ms | **0.6–3.4 ms** |
+| 0.4 -> 5.0 A | Vmin 2.51 V | OCP_PEAK trip | **Vmin 4.30 V, no fault** |
+| Settling (+-0.1 V) | ~25 ms | ~5 ms | **0.6–3.4 ms** |
 
-![v1.3 vs v1.4 pada beban Raspberry Pi](img/kontrol_v13_vs_v14_pi.png)
+![v1.3 vs v1.4 on Raspberry Pi load](img/kontrol_v13_vs_v14_pi.png)
 
-Gambar dari `docs/make_figures.py`. Kedua kurva adalah `ctrlISR()` **asli** dari
-masing-masing versi firmware (1.3 diarsipkan di `firmware/archive/`), dijalankan
-di harness dan model plant yang sama.
+Plot generated by `docs/make_figures.py`. Both curves run the **actual** `ctrlISR()` code
+from each firmware version (1.3 archived in `firmware/archive/`) against the identical
+harness and plant model.
 
-## Arsitektur 1.4: kaskade average-current-mode, 20 kHz (lihat catatan di atas; 40 kHz tidak muat di CPU)
+## Architecture 1.4: Cascaded Average-Current-Mode, 20 kHz (see note above; 40 kHz exceeded CPU time)
 
 ```
                  io_est = iL - Kcf C dVo/dt
                           |
-Vref --(+)-- Kpv --(+)----+--> jepit 0..ILIM --> iref --(+)-- PI arus --(+)--> u --> d = u / Vin
-        |                                           |                     |
-        Vo                                          iL                    Vo (feed-forward)
+Vref --(+)-- Kpv --(+)----+--> clamp 0..ILIM --> iref --(+)-- I PI --(+)--> u --> d = u / Vin
+        |                                           |                  |
+        Vo                                          iL                 Vo (feed-forward)
 ```
 
 ```cpp
-icF += IC_ALPHA * (Kcf * C_OUT * (vo - voPrev) * CTRL_HZ - icF);   // arus kapasitor
-const float io   = ia - icF;                                       // arus beban
-const float iraw = io + Kpv * ev;                                  // loop tegangan
-float iref = clamp(iraw, 0, ilim);                                 // CC = iref di ILIM
-const float ei = iref - ia;                                        // loop arus
+icF += IC_ALPHA * (Kcf * C_OUT * (vo - voPrev) * CTRL_HZ - icF);   // capacitor current
+const float io   = ia - icF;                                       // load current
+const float iraw = io + Kpv * ev;                                  // outer voltage loop
+float iref = clamp(iraw, 0, ilim);                                 // CC = iref at ILIM
+const float ei = iref - ia;                                        // inner current loop
 Ii += Kii * ei * TS;
 float u = clamp(vo + Kpi * ei + Ii, 0, DMAX * vin);                // + anti-windup
 ```
 
-Hal-hal yang membuatnya bekerja:
+Why this architecture works:
 
-1. **Lonjakan beban terlihat dalam satu tick.** Saat beban naik, Vo mulai turun dan
-   C dVo/dt langsung menaikkan io_est, sehingga iref ikut naik tanpa menunggu
-   integrator. Loop arus kemudian menaikkan iL secepat yang diizinkan L.
-2. **Batas arus adalah bagian struktur.** iref tidak pernah melebihi ILIM, jadi CC
-   tidak butuh pemilih CV/CC, gerbang masuk, jendela anti-windup, atau pembatas
-   laju u. Empat mekanisme 1.3 hilang dengan sendirinya. Hubung singkat ditahan di ILIM
-   (seperti power supply lab); analog watchdog tetap menjadi pengaman kedua.
-3. **Satu integrator.** Di mode CV, iL saling meniadakan sehingga hukum efektifnya
-   PID tegangan: P = Kpi Kpv, I = Kii Kpv, D = Kpi Kcf C. Di mode CC ia menjadi PI
-   arus murni. Integrator Ii dipakai bersama, sehingga perpindahan mode kontinu.
-   Integrator tegangan terpisah sengaja tidak dipakai: dua integrator berantai
-   ditambah resonansi LC membuat versi awal rancangan ini berosilasi.
-4. **Loop 40 kHz, jendela ADC 3 scan (24.5 us).** Jendela sepanjang ~1 periode PWM
-   40 kHz meniadakan riak, sekaligus menjaga keterlambatan sensor kecil (~12 us).
-   Perekam dan proteksi berbasis tick ikut diturunkan dari milidetik.
-5. **PWM default 100 kHz.** Di 40 kHz, beban Pi saat idle (~0.4 A) berada di DCM,
-   penguatan plant berubah, dan transien memburuk (lonjakan 0.4 -> 2.5 A: 3.7 V).
+1. **Load steps are seen in a single tick.** As load rises, Vo starts dipping and C dVo/dt
+   immediately raises io_est, boosting iref without waiting for an integrator. The current
+   loop then drives iL up as fast as L allows.
+2. **Current limiting is structural.** iref never exceeds ILIM, so CC needs no CV/CC
+   selector, entry band, anti-windup window, or duty slew limiter. All four 1.3 patches
+   disappear automatically. Short circuits are regulated cleanly at ILIM (like a lab bench
+   supply), with the analog watchdog acting as secondary safety.
+3. **Single integrator.** In CV mode, iL cancels out so the effective control law is a voltage
+   PID: P = Kpi Kpv, I = Kii Kpv, D = Kpi Kcf C. In CC mode it reduces to a pure current PI.
+   Sharing Ii ensures seamless mode transitions. A separate voltage integrator was deliberately
+   omitted: two cascaded integrators plus LC resonance caused early designs to oscillate.
+4. **Fast loop with multi-scan ADC window.** Averaging over a ~1 PWM period window cancels
+   switching ripple while keeping sensing lag tiny. Tick-based timers for protection and
+   capture are scaled from milliseconds.
+5. **100 kHz default PWM.** At 40 kHz, an idle Pi load (~0.4 A) sits in DCM, changing plant
+   gain and worsening transients (0.4 -> 2.5 A dip: 3.7 V).
 
-| Gain | Default | Satuan | Perintah |
+| Gain | Default | Units | Command |
 |---|---|---|---|
 | Kpv | 1.0 | A/V | `VLOOP <kp>` |
 | Kpi, Kii | 0.8, 800 | V/A, V/(A s) | `ILOOP <kp> <ki>` |
-| Kcf | 1.0 | (bobot C dVo/dt) | `CFF <k>`, turunkan bila turunan Vo terlalu bising di hardware |
+| Kcf | 1.0 | (C dVo/dt weight) | `CFF <k>`, lower if Vo derivative is noisy on hardware |
 
-Gain dipilih dari sweep di harness (`Kpv` 0.5–2, `Kpi` 0.8–1.6, `Kii` 500–2000,
-filter turunan 0.3–1), lalu diuji pada sudut toleransi komponen. Gain lebih agresif
-(Kpi 1.3) memberi transien sedikit lebih baik di nilai nominal, tetapi berosilasi pada
-ESR tinggi + L turun 20 %, jadi tidak dipakai.
+Gains were chosen from harness sweeps (`Kpv` 0.5–2, `Kpi` 0.8–1.6, `Kii` 500–2000,
+derivative filter 0.3–1), then checked across component-tolerance corners. More aggressive
+gains (Kpi 1.3) improved nominal transients slightly, but oscillated under high ESR + -20 % L.
 
-## Verifikasi tanpa hardware
+## Verification Without Hardware
 
 ### Firmware-in-the-loop (`tests/host/test_control.cpp`)
 
-`ctrlISR()`, `ADC_IRQHandler()`, `outputOn()` dan state machine proteksi
-**diambil apa adanya dari `buck_ctrl.ino`** oleh `tests/host/extract.py`, lalu
-dikompilasi dengan g++ di PC. Register (TIM1, GPIOB, ADC1) diganti struct tiruan.
-Tiap tick, harness:
+`ctrlISR()`, `ADC_IRQHandler()`, `outputOn()`, and the protection state machine are **extracted
+verbatim from `buck_ctrl.ino`** by `tests/host/extract.py` and compiled with g++ on PC.
+Hardware registers (TIM1, GPIOB, ADC1) are replaced by stub structs. Every tick, the harness:
 
-- menulis scan ADC (8.16 us per scan) ke buffer DMA melingkar dari keadaan plant;
-  fase sampel terhadap PWM deterministik (ADC dan TIM1 dari satu kristal) ditambah
-  jitter, dan Vo terukur membawa riak ESR,
-- mengecek analog watchdog per scan, sehingga latensi trip realistis,
-- mengintegrasi plant (CCM + DCM) dengan duty dari `TIM1->CCR1` dan pin SD.
+- writes ADC scans (8.16 us/scan) into the circular DMA buffer from plant state; sample
+  phase relative to PWM is deterministic (ADC and TIM1 share one crystal) plus jitter, and
+  measured Vo includes ESR ripple,
+- checks the analog watchdog per scan for realistic trip latency,
+- integrates the plant (CCM + DCM) using `TIM1->CCR1` duty and the SD pin.
 
-Hasil 1.4 (`python tests/run_tests.py --host`), profil Pi pada 100 kHz:
+Version 1.4 results (`python tests/run_tests.py --host`), Pi profile at 100 kHz:
 
-| Lonjakan | Vmin | Vmax | Pulih |
+| Step | Vmin | Vmax | Settling |
 |---|---|---|---|
 | 0.4 -> 2.5 A | 4.76 V | 5.21 V | 0.6 ms |
 | 2.5 -> 0.4 A | 5.16 V | 5.68 V | 0.9 ms |
@@ -148,58 +144,55 @@ Hasil 1.4 (`python tests/run_tests.py --host`), profil Pi pada 100 kHz:
 | 0.4 -> 5.0 A | 4.30 V | 5.21 V | 1.1 ms |
 | 5.0 -> 0.4 A | 5.04 V | 6.31 V | 3.4 ms |
 
-Skenario lain yang ikut diuji di 40 dan 100 kHz: start dan ramp, regulasi di 90 %
-ILIM, STEP naik/turun, masuk dan keluar CC, STEP turun dari CC, hubung singkat,
-spike arus satu sampel (jalur AWD), dan UVLO.
+Other scenarios tested at 40 and 100 kHz: startup and ramp, regulation at 90 % ILIM,
+STEP up/down, CC entry and exit, STEP down from CC, short circuit, single-sample current
+spike (AWD path), and UVLO.
 
-### Ketahanan terhadap toleransi komponen
+### Component Tolerance Robustness
 
-Delapan sudut C1 176/264 uF (+-20 %), ESR 0.05/0.30 ohm, L1 37.6/56.4 uH (+-20 %,
-induktor yang mendekati saturasi kehilangan induktansi), profil Pi penuh:
+Eight corners of C1 176/264 uF (+-20 %), ESR 0.05/0.30 ohm, L1 37.6/56.4 uH (+-20 %,
+representing inductance loss near saturation), full Pi profile:
 
-| PWM | Vmin terburuk | Vmax terburuk | Pulih terburuk | Fault |
+| PWM | Worst Vmin | Worst Vmax | Worst settling | Faults |
 |---|---|---|---|---|
 | 100 kHz | 4.00 V | 7.04 V | 6.9 ms | 0 |
 
-Vmax 7.04 V terjadi saat beban 5 A dilepas seketika dengan C -20 %, ESR tinggi, dan L +20 %.
-Karena itu preset Pi memasang OVP 6.5 V: di kondisi seburuk itu output diputus
-daripada membiarkan 7 V sampai ke Pi.
+Vmax 7.04 V occurs on an instant 5 A load dump with -20 % C, high ESR, and +20 % L.
+Therefore the Pi preset sets OVP to 6.5 V: in that extreme corner, output trips off rather
+than exposing the Pi to 7 V.
 
-### Simulator GUI (`gui/buckgui/sim.py`)
+### GUI Simulator (`gui/buckgui/sim.py`)
 
-Logika kontrol yang sama ditulis ulang di Python untuk mode Simulasi di GUI. Uji
-`tests/test_python.py` memastikan default gain, batas perintah, dan CTRL_HZ sama
-dengan firmware, dan profil Pi di simulator memberi angka yang cocok dengan harness
-(selisih < 0.1 V).
+The same control logic is mirrored in Python for GUI Simulation mode. `tests/test_python.py`
+verifies that default gains, command limits, and CTRL_HZ match the firmware, and Pi-profile
+results agree with the C++ harness within < 0.1 V.
 
-## Batasan yang tersisa
+## Remaining Limitations
 
-- **Semua angka berasal dari model.** Noise ACS712 nyata, induktansi parasit, rugi
-  switching, dan saturasi L1 belum ikut. Langkah pertama di board: ukur `isr=` di
-  PAR (durasi ISR, periode 50 us), lalu rekam lonjakan beban di tab Scope.
-- **Lonjakan penuh 5 A dekat batas fisik.** Saat beban dilepas, iL hanya bisa turun
-  secepat Vo / L (~110 A/ms), dan C1 menyerap sisanya. 6.3 V selama < 1 ms adalah
-  hasil terbaik untuk L dan C ini. Lonjakan khas Pi (<= 2 A) tetap di 4.76–5.68 V.
-- **40 kHz** tetap bisa dipakai untuk beban tetap, tetapi di bawah 0.87 A induktor
-  DCM dan transien memburuk. Keluar dari CC di 40 kHz overshoot ~0.7 V
-  (100 kHz < 0.1 V).
-- Kapasitas hardware untuk 5 A kontinu (C9, L1, trace, pendinginan D1/Q2) belum
-  terverifikasi, lihat [HARDWARE_5A.md](HARDWARE_5A.md).
+- **All numbers come from models.** Real ACS712 noise, parasitic inductance, switching
+  losses, and L1 saturation are not modeled. First checks on the board: read `isr=` in `PAR`
+  (ISR duration vs 50 us period), then capture load steps in the Scope tab.
+- **Full 5 A load dumps hit physical limits.** When load drops, iL can only slew down at
+  Vo / L (~110 A/ms), and C1 absorbs the rest. 6.3 V for < 1 ms is near the physical best
+  possible for these L and C values. Typical Pi steps (<= 2 A) remain within 4.76–5.68 V.
+- **40 kHz** remains usable for steady loads, though loads below 0.87 A enter DCM with
+  weaker transient response (~0.7 V overshoot exiting CC vs < 0.1 V at 100 kHz).
+- Continuous 5 A hardware capability (C9, L1, traces, D1/Q2 cooling) is unverified; see
+  [HARDWARE_5A.md](HARDWARE_5A.md).
 
-## Riwayat: 1.2 -> 1.3
+## History: 1.2 -> 1.3
 
-Sebelum arsitektur kaskade, firmware 1.3 menambal hukum PI tegangan 1.2 dengan empat
-mekanisme. Semuanya ditemukan oleh uji firmware-in-the-loop:
+Before the cascade architecture, firmware 1.3 patched the 1.2 voltage-PI loop with four
+mechanisms, all discovered via firmware-in-the-loop testing:
 
-| Gejala 1.2 | Perbaikan 1.3 |
+| 1.2 Symptom | 1.3 Fix |
 |---|---|
-| Vo turun ~3 % di 90 % ILIM (riak memindahkan loop ke CC) | gerbang masuk CC + histeresis |
-| STEP 6 -> 5 V: Vo jatuh ke 1.4 V | jendela anti-windup u +- SELM |
-| STEP 5 -> 7 V: iL ~3 A, trip OCP | pembatas laju naik u (USLEW) |
-| STEP 7 -> 5 V dari CC: Vo jatuh ke 0 V | transfer bumpless integrator |
+| Vo dipped ~3 % at 90 % ILIM (ripple pushed loop into CC) | CC entry gate + hysteresis |
+| STEP 6 -> 5 V: Vo dipped to 1.4 V | anti-windup tracking window u +- SELM |
+| STEP 5 -> 7 V: iL ~3 A, OCP trip | u slew-rate limiter (USLEW) |
+| STEP 7 -> 5 V from CC: Vo dropped to 0 V | bumpless integrator transfer |
 
-![v1.2 vs v1.3 (arsip)](img/kontrol_v12_vs_v13.png)
+![v1.2 vs v1.3 (archive)](img/kontrol_v12_vs_v13.png)
 
-Tambalan itu memperbaiki skenario setpoint, tetapi tidak mengatasi akar masalah
-untuk beban Pi, yaitu waktu reaksi. Firmware 1.4 menggantinya dengan struktur yang
-tidak membutuhkan tambalan tersebut.
+Those patches fixed setpoint step scenarios, but did not address the root bottleneck for
+Pi load steps—reaction time. Firmware 1.4 replaced the structure so none of them are needed.

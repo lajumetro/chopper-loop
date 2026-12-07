@@ -1,4 +1,4 @@
-"""Komponen Tk: tema, plot dengan crosshair, gauge, ikon, diagram buck hidup."""
+"""Tk widgets: theming, crosshair plots, gauge, icons, and live buck circuit diagram."""
 from __future__ import annotations
 
 import math
@@ -7,7 +7,7 @@ import tkinter as tk
 FONT = "Bahnschrift"
 MONO = "Consolas"
 
-# Seri grafik: slot 1-3 palet kategorikal tervalidasi (CVD dE >= 12.6 di kedua tema).
+# Chart series: slots 1-3 validated categorical palette (CVD dE >= 12.6 in both themes).
 PALETTES = {
     "dark": {
         "bg": "#0e0f10", "panel": "#17181a", "panel2": "#1f2023", "line": "#2c2e31",
@@ -31,8 +31,8 @@ PALETTES = {
 
 
 class UI:
-    """Pabrik widget bertema. Tiap widget mendaftarkan fungsi restyle-nya,
-    jadi ganti tema cukup memanggil apply()."""
+    """Themed widget factory. Each widget registers its restyle callback so
+    switching themes only needs apply()."""
 
     def __init__(self, root, theme="dark"):
         self.root = root
@@ -70,7 +70,7 @@ class UI:
                 pass
         self._styles = alive
 
-    # ------------------------------------------------------------ dasar
+    # ------------------------------------------------------------ primitives
     def frame(self, parent, bg="bg", **kw):
         return self.style(tk.Frame(parent, bd=0, **kw), lambda w: w.configure(bg=self.c(bg)))
 
@@ -79,7 +79,7 @@ class UI:
         return self.style(lb, lambda w: w.configure(bg=self.c(bg), fg=self.c(fg)))
 
     def dyn_label(self, parent, text="", bg="bg", font=None, **kw):
-        """Label yang warnanya diatur pemanggil lewat .role (nama warna palet)."""
+        """Label whose color is controlled by the caller via .role (palette key)."""
         lb = tk.Label(parent, text=text, font=font or self.f_body, bd=0, **kw)
         lb.role = "text"
         return self.style(lb, lambda w: w.configure(bg=self.c(bg), fg=self.c(w.role)))
@@ -143,7 +143,7 @@ class UI:
         return box, e
 
     def slider(self, parent, lo, hi, step, length=170, command=None, bg="bg"):
-        """Slider horizontal bertema (tanpa angka bawaan; pemanggil menampilkan nilainya)."""
+        """Themed horizontal slider (no built-in readout; caller renders value)."""
         s = tk.Scale(parent, from_=lo, to=hi, resolution=step, orient="horizontal", length=length,
                      showvalue=False, sliderrelief="flat", sliderlength=16, width=12, bd=0,
                      highlightthickness=0, command=command, cursor="hand2")
@@ -157,7 +157,7 @@ class UI:
         return self.style(tk.Frame(parent, width=1, bd=0), lambda w: w.configure(bg=self.c(color)))
 
     def section(self, parent, title, note=None, pady=(18, 0), right=None):
-        """Bagian bergaris atas dengan judul. Mengembalikan (isi, baris_judul)."""
+        """Top-ruled section with title. Returns (body_frame, header_row)."""
         outer = self.frame(parent)
         outer.pack(fill="x", pady=pady)
         self.hline(outer).pack(fill="x")
@@ -187,7 +187,7 @@ class UI:
 
 
 def nice_ticks(lo, hi, n=5):
-    """Tick 'bulat' (1, 2, 2.5, 5 x 10^k) yang mencakup lo..hi."""
+    """Round ticks (1, 2, 2.5, 5 x 10^k) covering lo..hi."""
     if hi <= lo:
         hi = lo + 1.0
     raw = (hi - lo) / max(1, n)
@@ -206,7 +206,7 @@ def nice_ticks(lo, hi, n=5):
 
 
 def fmt_num(v, step=None):
-    """Angka ringkas. Dengan `step`, jumlah desimal mengikuti jarak tick."""
+    """Compact number formatting. With `step`, decimals follow tick spacing."""
     if step is not None:
         dec = math.ceil(-math.log10(step) - 1e-9)
         if abs(step / 10 ** math.floor(math.log10(step)) - 2.5) < 1e-6:
@@ -217,16 +217,16 @@ def fmt_num(v, step=None):
 
 
 class Plot(tk.Canvas):
-    """Plot garis satu sumbu-y dengan legenda, tick bulat, dan crosshair.
+    """Single y-axis line plot with legend, nice ticks, and crosshair.
 
     set_data(x, series): series = [dict(label, role, ys, unit, dash=None, width=2)].
-    Plot dalam satu `group` berbagi posisi crosshair (scope bertumpuk).
+    Plots in the same `group` share crosshair position (stacked scope plots).
     """
 
     PAD_L, PAD_R, PAD_T, PAD_B = 54, 16, 30, 24
 
     def __init__(self, master, ui: UI, height=200, title="", xfmt=None, xunit="",
-                 ylim=None, include_zero=False, empty="Menunggu data...", bg="bg"):
+                 ylim=None, include_zero=False, empty="Waiting for data...", bg="bg"):
         super().__init__(master, height=height, highlightthickness=0, bd=0, cursor="crosshair")
         self.ui = ui
         self.bgkey = bg
@@ -241,7 +241,7 @@ class Plot(tk.Canvas):
         self.series = []
         self.group = [self]
         self.cursor_i = None
-        self.marks = []                 # [(x, teks)] garis vertikal penanda (mis. pemicu)
+        self.marks = []                 # [(x, text)] vertical marker lines (e.g. trigger)
         self._geom = None
         ui.style(self, lambda w: w.configure(bg=ui.c(bg)))
         self.bind("<Configure>", lambda _e: self.redraw())
@@ -255,7 +255,7 @@ class Plot(tk.Canvas):
             self.cursor_i = None
         self.redraw()
 
-    # ------------------------------------------------------------ gambar
+    # ------------------------------------------------------------ drawing
     def _yrange(self):
         if self.ylim:
             return self.ylim
@@ -291,7 +291,7 @@ class Plot(tk.Canvas):
             self.create_line(L, y, L + pw, y, fill=c("grid"))
             self.create_text(L - 8, y, anchor="e", fill=c("muted"), font=ui.f_small, text=fmt_num(t, step))
         self.create_line(L, T + ph, L + pw, T + ph, fill=c("line"))
-        # judul + legenda (teks pakai tinta teks, swatch membawa identitas)
+        # title + legend (text uses text ink, swatch carries series identity)
         tt = self.create_text(L, 12, anchor="w", fill=c("text"), font=ui.f_sub, text=self.title)
         if self.badge:
             bx = self.bbox(tt)[2] + 10
@@ -378,7 +378,7 @@ class Plot(tk.Canvas):
             return
         L, T, pw, ph, x0, x1, lo, hi = self._geom
         xv = x0 + (e.x - L) / pw * (x1 - x0)
-        # x terurut: cari indeks terdekat (bisect manual)
+        # x is sorted: find nearest index via binary search
         lo_i, hi_i = 0, len(self.x) - 1
         while lo_i < hi_i:
             mid = (lo_i + hi_i) // 2
@@ -416,7 +416,7 @@ def link_plots(plots):
 
 
 class Gauge(tk.Canvas):
-    """Busur 240 derajat. Bagian di atas `warn` (fraksi skala) diberi tanda."""
+    """240-degree arc gauge. Threshold above `warn` (full-scale fraction) is marked."""
 
     def __init__(self, master, ui: UI, label, maximum, unit, size=118, warn=None):
         super().__init__(master, width=size, height=size, highlightthickness=0, bd=0)
@@ -459,7 +459,7 @@ class Gauge(tk.Canvas):
 
 
 class IconButton(tk.Canvas):
-    """Tombol ikon tergambar (tema, bantuan)."""
+    """Drawn icon button (theme, help)."""
 
     def __init__(self, master, ui: UI, icon, command, size=34, bg="bg", tip=""):
         super().__init__(master, width=size, height=size, highlightthickness=0, bd=0, takefocus=1,
@@ -495,8 +495,8 @@ class IconButton(tk.Canvas):
             self.create_oval(cx - r, cy - r, cx + r, cy + r, outline=ink, width=2)
             for i in range(8):
                 a = i * math.pi / 4
-                self.create_line(cx + math.cos(a) * (r + 4), cy + math.sin(a) * (r + 4),
-                                 cx + math.cos(a) * (r + 8), cy + math.sin(a) * (r + 8), fill=ink, width=2)
+                self.create_line(cx + math.cos(a) * (r + 4), cy - math.sin(a) * (r + 4),
+                                 cx + math.cos(a) * (r + 8), cy - math.sin(a) * (r + 8), fill=ink, width=2)
         elif self.icon == "moon":
             r = s * 0.22
             self.create_oval(cx - r, cy - r, cx + r, cy + r, fill=ink, outline=ink)
@@ -529,7 +529,7 @@ class StatusDot(tk.Canvas):
 
 
 class StatusMark(tk.Label):
-    """Tanda status berupa glyph, warna dari palet. API sama dengan StatusDot (.set(role))."""
+    """Glyph-based status indicator colored from palette. Same API as StatusDot (.set(role))."""
 
     GLYPH = {"ok": "✓", "danger": "✕", "warn": "!", "accent_ink": "›", "muted": ""}
 
@@ -548,7 +548,7 @@ class StatusMark(tk.Label):
 
 
 class ConnIcon(tk.Canvas):
-    """Ikon steker: menyatu saat tersambung, terpisah saat terputus / gagal / menghubungi."""
+    """Plug icon: mated when connected, separated when disconnected / failed / connecting."""
 
     W, H = 36, 18
 
@@ -568,19 +568,19 @@ class ConnIcon(tk.Canvas):
         col = self.ui.c(self.role)
         m = self.H / 2
         gap = {"ok": 0, "accent_ink": 4}.get(self.role, 8)
-        # kabel + badan steker (kiri) dengan dua pin
+        # cable + plug body (left) with two prongs
         self.create_line(0, m, 6, m, fill=col, width=2)
         self.create_rectangle(6, m - 6, 13, m + 6, fill=col, outline="")
         for dy in (-3, 3):
             self.create_line(13, m + dy, 19, m + dy, fill=col, width=2)
-        # soket (kanan): pin masuk separuh saat tersambung, menjauh saat tidak
+        # socket (right): prongs halfway engaged when connected, pulled back otherwise
         x = 16 + gap
         self.create_rectangle(x, m - 6, x + 7, m + 6, fill=col, outline="")
         self.create_line(x + 7, m, self.W, m, fill=col, width=2)
 
 
 class ScrollFrame(tk.Frame):
-    """Frame vertikal yang bisa digulir (roda mouse saat kursor di atasnya)."""
+    """Vertically scrollable frame (mouse wheel active while cursor hovers over it)."""
 
     def __init__(self, master, ui: UI):
         super().__init__(master, bd=0)
@@ -616,8 +616,8 @@ class ScrollFrame(tk.Frame):
 
 
 class BuckDiagram(tk.Canvas):
-    """Skema buck asinkron yang hidup: saklar mengikuti status, arus mengalir
-    (garis putus-putus bergerak) sebanding arus induktor, nilai di tiap node."""
+    """Live asynchronous buck schematic: switch reflects state, animated dashed flow
+    scales with inductor current, node values update live."""
 
     def __init__(self, master, ui: UI, width=420, height=250):
         super().__init__(master, width=width, height=height, highlightthickness=0, bd=0)
@@ -656,25 +656,25 @@ class BuckDiagram(tk.Canvas):
         run = st == 2
         fault = st == 3
         top, bot = 70, h - 46
-        xs = 46                    # sumber
-        xq = 150                   # saklar
-        xd = 210                   # simpul sw / dioda
-        xl0, xl1 = 232, 318        # induktor
-        xc = 352                   # kapasitor
-        xr = w - 40                # beban
+        xs = 46                    # source
+        xq = 150                   # switch
+        xd = 210                   # sw node / diode
+        xl0, xl1 = 232, 318        # inductor
+        xc = 352                   # capacitor
+        xr = w - 40                # load
         wire = c("line") if not run else c("muted")
         flow = c("accent_ink")
         lw = 2
-        # rel bawah (ground)
+        # bottom ground rail
         self.create_line(xs, bot, xr, bot, fill=wire, width=lw)
-        # sumber Vin
+        # Vin source
         self.create_line(xs, bot, xs, top + 40, fill=wire, width=lw)
         self.create_line(xs - 14, top + 40, xs + 14, top + 40, fill=c("text"), width=2)
         self.create_line(xs - 8, top + 48, xs + 8, top + 48, fill=c("text"), width=2)
         self.create_line(xs, top + 48, xs, top, fill=wire, width=lw)
         self.create_line(xs, top, xq - 18, top, fill=wire, width=lw)
         self.create_text(xs - 18, top + 44, anchor="e", text="Vin", fill=c("muted"), font=ui.f_small)
-        # saklar MOSFET (digambar sebagai saklar)
+        # MOSFET switch (drawn as switch)
         sw_col = c("danger") if fault else (c("accent_ink") if run else c("muted"))
         self.create_oval(xq - 20, top - 3, xq - 14, top + 3, outline=sw_col, width=2)
         self.create_oval(xq + 14, top - 3, xq + 20, top + 3, outline=sw_col, width=2)
@@ -685,17 +685,17 @@ class BuckDiagram(tk.Canvas):
         if fault:
             self.create_line(xq - 6, top - 24, xq + 6, top - 12, fill=sw_col, width=2)
             self.create_line(xq + 6, top - 24, xq - 6, top - 12, fill=sw_col, width=2)
-        self.create_text(xq, top - 30, text="Q2  STP65NF06" if not fault else "Q2  MATI (FAULT)",
+        self.create_text(xq, top - 30, text="Q2  STP65NF06" if not fault else "Q2  OFF (FAULT)",
                          fill=c("muted") if not fault else c("danger"), font=ui.f_small)
         self.create_line(xq + 20, top, xl0, top, fill=wire, width=lw)
-        # dioda catch dari ground ke simpul sw
+        # catch diode from ground to sw node
         self.create_line(xd, top, xd, top + 34, fill=wire, width=lw)
         self.create_polygon(xd - 9, bot - 30, xd + 9, bot - 30, xd, bot - 46, fill="", outline=c("text"), width=2)
         self.create_line(xd - 9, bot - 47, xd + 9, bot - 47, fill=c("text"), width=2)
         self.create_line(xd, bot - 47, xd, top + 34, fill=wire, width=lw)
         self.create_line(xd, bot - 30, xd, bot, fill=wire, width=lw)
         self.create_text(xd + 14, bot - 38, anchor="w", text="D1  MBR2045CT", fill=c("muted"), font=ui.f_small)
-        # induktor
+        # inductor
         n = 4
         seg = (xl1 - xl0) / n
         for i in range(n):
@@ -703,13 +703,13 @@ class BuckDiagram(tk.Canvas):
                             start=0, extent=180, style="arc", outline=c("text"), width=2)
         self.create_text((xl0 + xl1) / 2, top - 28, text="L1 47 uH", fill=c("muted"), font=ui.f_small)
         self.create_line(xl1, top, xr, top, fill=wire, width=lw)
-        # kapasitor
+        # capacitor
         self.create_line(xc, top, xc, top + 44, fill=wire, width=lw)
         self.create_line(xc - 14, top + 44, xc + 14, top + 44, fill=c("text"), width=2)
         self.create_line(xc - 14, top + 52, xc + 14, top + 52, fill=c("text"), width=2)
         self.create_line(xc, top + 52, xc, bot, fill=wire, width=lw)
         self.create_text(xc + 18, top + 48, anchor="w", text="C1 220 uF", fill=c("muted"), font=ui.f_small)
-        # beban
+        # load
         self.create_line(xr, top, xr, top + 30, fill=wire, width=lw)
         zz = [xr, top + 30]
         for i in range(6):
@@ -717,15 +717,15 @@ class BuckDiagram(tk.Canvas):
         zz += [xr, top + 30 + 6 * 8 + 6]
         self.create_line(*zz, fill=c("text"), width=2)
         self.create_line(xr, zz[-1], xr, bot, fill=wire, width=lw)
-        self.create_text(xr - 14, top + 54, anchor="e", text="Beban", fill=c("muted"), font=ui.f_small)
-        # aliran arus
+        self.create_text(xr - 14, top + 54, anchor="e", text="Load", fill=c("muted"), font=ui.f_small)
+        # current flow
         ia = d.get("ia") or 0.0
         if run and ia > 0.02:
             wflow = 2 + min(4, ia * 1.5)
             self.create_line(xq + 22, top - 8, xr - 4, top - 8, fill=flow, width=wflow, dash=(8, 16),
                              tags="flow", arrow="last", arrowshape=(8, 10, 4))
             self.itemconfigure("flow", dashoffset=int(self.phase))
-        # nilai
+        # values
         def tag(x, y, txt, role="text", anchor="center"):
             tid = self.create_text(x, y, text=txt, fill=c(role), font=(FONT, 11, "bold"), anchor=anchor)
             return tid

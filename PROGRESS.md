@@ -1,657 +1,655 @@
 # Progress: Power Electronics (closed-loop buck, STM32F411)
 
-Terakhir diperbarui: 2026-12-04. Catatan serah terima untuk agent berikutnya.
-Tandai jelas mana yang sudah terbukti di hardware dan mana yang cuma perkiraan.
+Last updated: 2026-12-04. Handover notes for the next agent.
+Clearly mark what is already proven on hardware and what is only an estimate.
 
-## SERAH TERIMA 2026-12-04, sesi 2d (baca ini dulu)
+## HANDOVER 2026-12-04, session 2d (read this first)
 
-Board dengan firmware 2c: start-up beres (pemilik). 11:03 OCP_PEAK saat ngecas perangkat di ILIM 1 A: loop
-memang menahan 1 A (CC, Vo turun 4.5 V), riak + derau menyentuh AWD 2.5 A. Saran: ILIM 3. 11:06 dengan ILIM 3:
-perangkat dicolok, Vo pulih ke 5.0 V di ~1.9 A (ACS) dalam ~3 ms, lalu ~40 ms normal, trip di satu sampel
-4.59 A (ambang 4.49). Riak teoretis 0.7 App (puncak ~2.25 A); sampel 3.3-4.0 A sesekali = derau. Di ILIM >= 2.5
-filter "abaikan satu" mati, dan batas fisik 2c memakai on-time 2 d / f (2.7 A di d 46 %) sehingga spike lolos.
-Perbaikan: on-time jendela = d / f (PWM edge-aligned, jendela 8.16 us < periode 10 us; rumus umum n periode +
-sisa untuk PWM > 122 kHz). Batas jadi ~1.65 A di 100 kHz. Harness 7b3 (hanya 100 kHz; di 40 kHz lompatan 2.7 A
-memang mungkin secara fisik): spike +2.7 A di beban 1.9 A tidak trip, hubung singkat ILIM 3 tetap ditahan/trip.
-Batas lama gagal di 7b3. Semua tes lolos, firmware 67,860 B, belum diflash.
-Catatan: kolom `ina` di telemetri macet 1.684 A di semua baris (juga saat beban ~0), INA219 tampaknya berhenti
-terbaca/terupdate; belum diselidiki. Derau ACS di PA1 (spike +1.5..2.7 A) layak diredam di hardware (RC di PA1).
-ESP bridge: kode tidak berubah untuk 2b-2d (BREF sudah di whitelist), tetapi ESP di board masih build lama ->
-perlu diflash ulang. `config.h` kini AP `SMARTBUCK` / WPA2, password diisi pemilik; STA masih kosong (hanya AP,
-http://192.168.4.1). Kompilasi OK 1,036,801 B. Belum diflash.
+Board with firmware 2c: start-up succeeded (owner). 11:03 OCP_PEAK while charging a device at ILIM 1 A: the loop
+did hold 1 A (CC, Vo dropped to 4.5 V), ripple + noise hit AWD 2.5 A. Suggestion: ILIM 3. 11:06 with ILIM 3:
+device plugged in, Vo recovered to 5.0 V at ~1.9 A (ACS) in ~3 ms, then ~40 ms normal, tripped on a single sample
+4.59 A (threshold 4.49). Theoretical ripple 0.7 App (peak ~2.25 A); occasional 3.3-4.0 A samples = noise. At ILIM >= 2.5
+the "ignore one" filter is off, and the 2c physical limit used on-time 2 d / f (2.7 A at d 46 %) so the spike slipped through.
+Fix: window on-time = d / f (edge-aligned PWM, 8.16 us window < 10 us period; general formula n periods +
+remainder for PWM > 122 kHz). Limit becomes ~1.65 A at 100 kHz. Harness 7b3 (100 kHz only; at 40 kHz a 2.7 A jump
+is physically possible): +2.7 A spike at 1.9 A load does not trip, short circuit at ILIM 3 is still held/trips.
+Old limit failed 7b3. All tests pass, firmware 67,860 B, not yet flashed.
+Note: the `ina` column in telemetry is stuck at 1.684 A across all rows (even at ~0 load), INA219 appears to have stopped
+being read/updated; not yet investigated. ACS noise on PA1 (+1.5..2.7 A spikes) is worth damping in hardware (RC on PA1).
+ESP bridge: code unchanged for 2b-2d (BREF is already in the whitelist), but the ESP on the board still has an old build ->
+needs reflashing. `config.h` is now AP `SMARTBUCK` / WPA2, password filled in by owner; STA is still empty (AP only,
+http://192.168.4.1). Compile OK 1,036,801 B. Not yet flashed.
 
-Sesi 2e:
-- INA219 "macet": bila baca I2C gagal, firmware dulu terus mengirim vIna/iIna lama. Sekarang:
-  - `i2cRecover()` (9 pulsa SCL + STOP) tiap retry 1 s.
-  - Nilai di-nol-kan saat gagal.
-  - DAT dapat field ke-15 `ina_ok`.
-- GUI: tile arus menampilkan "INA x A · ACS x A · ILIM". Grafik INA dikosongkan saat tidak terbaca. `ina_valid()` di tabs.py, `Dat.ina_ok` (-1 = firmware lama).
-- Web ESP: INA ditampilkan "--" saat ina_ok=0.
-- Tes lolos. STM32 68,260 B, ESP 1,037,181 B. Belum diflash.
-- WiFi (pemilik): AP SMARTBUCK terlihat, tapi Windows "can't connect" saat ESP terpasang di PCB. Saat ESP dicabut dari PCB (daya USB), bisa konek.
-- Dari kicad_pcb:
-  - Pin 5V ESP (U3) ada di net `5V_SU`, bersama Black Pill pin 21, Vcc ACS712, J3 pin 1, C16 100 uF dan J2 pin 2.
-  - Sumbernya L7805 (net `5V`) lewat jumper J2 (PSU_LUAR).
-  - Ada keepout "nono" F.Cu/B.Cu di x 187..213, y 87.7..93.9 (ESP di 200.5, 79.9).
-- `WIFI_TX_POWER` 8.5 dBm diaktifkan di config.h. Ini gejala khas SuperMini C3: association gagal di daya pancar penuh, makin parah dekat bidang ground.
-- Belum terbukti. Uji berikutnya:
-  - Bandingkan buck OFF vs ON.
-  - Ukur 5V_SU saat konek.
-  - Cek tidak ada logam/L1/heatsink dekat antena.
-  - Flash ESP saat dilepas dari PCB, supaya USB tidak beradu dengan 5V dari L7805.
-- Hasil (pemilik): WiFi bisa konek setelah flash (TX 8.5 dBm). Lalu halaman web: "Ditolak ESP: ERR QUEUE_FULL".
-  - Antrean ESP (8) hanya mengirim satu perintah per balasan STM32, timeout 800 ms. Penuh berarti STM32 lambat atau
-    tidak membalas, dan klik/GUI terus menambah.
-  - Penyebab pastinya belum diketahui. Yang perlu dilihat di footer web: `to=` (timeout) dan `q=`, serta `uerr=` di PAR.
-    Bila `to` naik terus, jalur ESP TX -> PA3 bermasalah (J3 berbagi net, adaptor USB-serial di J3?).
-  - Perbaikan di ESP:
-    - Setelan/baca yang sama (VSET, ILIM, ..., GET, PING, ID) yang masih antre diganti nilai terbaru, tidak menambah slot.
-    - OFF masuk paling depan dan selalu diterima; bila penuh, entri terakhir dibuang dengan ack.
-  - test_link bagian 10. ESP 1,037,793 B, belum diflash.
-- Lanjutan (pemilik): ON dari web -> "tidak ada balasan dari STM32 (timeout)". Telemetri STM->ESP jalan
-  (STM ONLINE), jadi arah ESP->STM yang gagal; STM32 tidak menjalankan ON (bila menerima tapi menolak,
-  ERR akan sampai).
-  - PCB benar: ESP GPIO21 (TX_ESP) -> U1 pad 32 = PA3 (RX USART2); GPIO20 <- pad 33 = PA2. Juga J3 pin 2/3.
-  - Protokol lolos test_link end-to-end, jadi dugaan utama hardware: solder pin 21 ESP / A3 Black Pill, jalur,
-    atau adaptor di J3 yang ikut menggerakkan PA3.
-  - Ditambah PAR `urx=` (byte mentah masuk port ESP di STM). Uji: GET lewat USB, tekan ON di web, GET lagi:
-    - urx tetap: tidak ada sinyal sampai PA3 (cek solder/kontinuitas, PA3 idle ~3.3 V).
-    - urx & uerr naik: sinyal sampai tapi rusak.
-    - urx naik, uerr tetap: diterima; periksa lagi.
-  - STM_LINE_MAX ESP dinaikkan 320 -> 420 (PAR kini ~305 karakter; GET lewat web bisa terpotong).
-  - STM32 68,284 B, ESP 1,037,795 B, belum diflash.
-  - Hasil (pemilik): BERES, penyebabnya masalah hardware (sambungan), bukan firmware. ON dari web sekarang jalan.
-    Detail perbaikan fisik tidak dilaporkan. Terbukti di hardware: WiFi AP SMARTBUCK (TX 8.5 dBm) dan perintah
-    web -> STM32. Belum jelas dilaporkan terbukti: filter spike 2d/2e (ILIM 3 saat ngecas), INA ina_ok/i2cRecover,
-    antrean ESP (coalescing/OFF di depan), `urx=`. Langkah berikut: uji ngecas perangkat di ILIM 3, cek kolom INA
-    bergerak dan sebanding dengan ACS.
-- Raspberry Pi sebagai beban (pemilik): "cuma 0.5 A" di PSU Longwei, GUI 1 A. Rekaman 11:40: ilim=1.0
-  (default saat boot, ILIM tidak disimpan), CC menahan 1 A, Vo turun ke ~4.5 V, lalu OCP_PEAK. 0.5 A di PSU adalah
-  arus INPUT di 12 V (~6 W in vs ~4.5 W out), wajar untuk buck. Saran: ILIM 3 dan VSET 5.1 setelah tiap boot;
-  knob arus PSU >= 2 A.
-- Lanjutan Raspi 5 (pemilik): masuk desktop OK, buka Firefox -> Raspi mati. Tidak ada fault di STM32. Sudah dicoba
-  ILIM 5.5, VSET 5.2, PSU Longwei / adaptor 12V 2A / PSU 12V 30A: tetap mati, arus di GUI maks ~1 A.
-  Ngecas pod 2 A stabil (terbukti). Dugaan (BELUM terbukti, tidak ada rekaman): undervoltage sesaat di pin
-  Raspi saat lonjakan beban (respons transien loop dan/atau drop kabel), tak terlihat di telemetri 100 ms.
-  Pemilik berhenti di sini. Bila dilanjutkan: `dmesg -w` di Raspi, CAP ARM 200 1000 + CAP TRIG, ukur di pin
-  GPIO, lalu baru setel kpv/kpi/kii di board. Raspi 5 resmi butuh USB-C PD 5V 5A: masuk "batasan/future work".
-  Juga: ILIM/VSET tidak disimpan saat boot (default 1 A) -> kandidat perintah SAVE ke flash.
+Session 2e:
+- INA219 "stuck": when an I2C read failed, firmware previously kept sending the old vIna/iIna. Now:
+  - `i2cRecover()` (9 SCL pulses + STOP) every 1 s retry.
+  - Values are zeroed on failure.
+  - DAT gets a 15th field `ina_ok`.
+- GUI: current tile shows "INA x A · ACS x A · ILIM". INA graph is blanked when unreadable. `ina_valid()` in tabs.py, `Dat.ina_ok` (-1 = old firmware).
+- Web ESP: INA shows "--" when ina_ok=0.
+- Tests pass. STM32 68,260 B, ESP 1,037,181 B. Not yet flashed.
+- WiFi (owner): AP SMARTBUCK is visible, but Windows says "can't connect" while ESP is mounted on the PCB. When ESP is removed from the PCB (USB power), it can connect.
+- From kicad_pcb:
+  - ESP 5V pin (U3) is on net `5V_SU`, shared with Black Pill pin 21, ACS712 Vcc, J3 pin 1, C16 100 uF, and J2 pin 2.
+  - Powered by L7805 (net `5V`) through jumper J2 (PSU_LUAR).
+  - There is a "nono" F.Cu/B.Cu keepout at x 187..213, y 87.7..93.9 (ESP is at 200.5, 79.9).
+- `WIFI_TX_POWER` 8.5 dBm enabled in config.h. This is a classic SuperMini C3 symptom: association fails at full TX power, worsened near ground planes.
+- Not yet proven. Next tests:
+  - Compare buck OFF vs ON.
+  - Measure 5V_SU while connecting.
+  - Check that no metal/L1/heatsink is near the antenna.
+  - Flash the ESP while detached from the PCB, so USB does not fight 5V from the L7805.
+- Result (owner): WiFi connects after flashing (TX 8.5 dBm). Then the web page reports: "Rejected by ESP: ERR QUEUE_FULL".
+  - The ESP queue (8) only sends one command per STM32 reply, 800 ms timeout. Full means STM32 is slow or
+    not replying, while clicks/GUI keep adding entries.
+  - Exact cause not yet known. Things to check in the web footer: `to=` (timeout) and `q=`, plus `uerr=` in PAR.
+    If `to` keeps rising, the ESP TX -> PA3 path has an issue (J3 shares the net, USB-serial adapter on J3?).
+  - Fixes on ESP:
+    - Identical settings/reads (VSET, ILIM, ..., GET, PING, ID) still queued are overwritten with the latest value instead of taking a new slot.
+    - OFF goes to the front and is always accepted; if full, the last entry is dropped with ack.
+  - test_link section 10. ESP 1,037,793 B, not yet flashed.
+- Follow-up (owner): ON from web -> "no reply from STM32 (timeout)". STM->ESP telemetry works
+  (STM ONLINE), so the ESP->STM direction is failing; STM32 is not executing ON (if it received and rejected it,
+  ERR would arrive).
+  - PCB is correct: ESP GPIO21 (TX_ESP) -> U1 pad 32 = PA3 (RX USART2); GPIO20 <- pad 33 = PA2. Also J3 pins 2/3.
+  - Protocol passed test_link end-to-end, so primary suspect is hardware: solder joint on ESP pin 21 / Black Pill A3, trace,
+    or an adapter on J3 driving PA3.
+  - Added PAR `urx=` (raw bytes entering the ESP port on STM). Test: GET over USB, press ON on web, GET again:
+    - urx unchanged: no signal reaching PA3 (check solder/continuity, PA3 idles ~3.3 V).
+    - urx & uerr rise: signal arrives but is corrupted.
+    - urx rises, uerr unchanged: received; inspect further.
+  - ESP `STM_LINE_MAX` increased 320 -> 420 (PAR is now ~305 chars; GET via web could be truncated).
+  - STM32 68,284 B, ESP 1,037,795 B, not yet flashed.
+- Result (owner): RESOLVED, cause was a hardware issue (connection), not firmware. ON from the web now works.
+  Physical repair details were not reported. Proven on hardware: WiFi AP SMARTBUCK (TX 8.5 dBm) and web -> STM32
+  commands. Not yet clearly reported as proven: 2d/2e spike filter (ILIM 3 while charging), INA ina_ok/i2cRecover,
+  ESP queue (coalescing/OFF priority), `urx=`. Next steps: test charging a device at ILIM 3, check that the INA column
+  moves and matches ACS proportionally.
+- Raspberry Pi as load (owner): "only 0.5 A" on Longwei PSU, GUI shows 1 A. Capture 11:40: ilim=1.0
+  (default at boot, ILIM is not saved), CC held 1 A, Vo dropped to ~4.5 V, then OCP_PEAK. 0.5 A on the PSU is
+  INPUT current at 12 V (~6 W in vs ~4.5 W out), normal for a buck converter. Suggestion: ILIM 3 and VSET 5.1 after each boot;
+  PSU current knob >= 2 A.
+- Raspi 5 follow-up (owner): boots to desktop OK, opening Firefox -> Raspi shuts down. No fault on STM32. Tried
+  ILIM 5.5, VSET 5.2, Longwei PSU / 12V 2A adapter / 12V 30A PSU: still shuts down, GUI current max ~1 A.
+  Charging a 2 A pod is stable (proven). Hypothesis (NOT proven, no capture): momentary undervoltage at the Raspi
+  pins during load spikes (loop transient response and/or cable drop), invisible in 100 ms telemetry.
+  Owner stopped here. If resumed: `dmesg -w` on Raspi, CAP ARM 200 1000 + CAP TRIG, measure at GPIO
+  pins, only then tune kpv/kpi/kii on the board. Official Raspi 5 requires USB-C PD 5V 5A: goes under "limitations/future work".
+  Also: ILIM/VSET are not saved at boot (default 1 A) -> candidate for a SAVE command to flash.
 
-## SERAH TERIMA 2026-12-04, sesi 2c
+## HANDOVER 2026-12-04, session 2c
 
-Hasil board firmware 2b (pemilik): langsung OCP_PEAK saat ON, 4x berturut-turut (captures 10:52:24..10:52:53).
-Semua saat start-up (Vo 0.6-0.9 V, vref 0.06-0.12 V), bukan saat cabut beban. Isi rekaman: tiap burst 1 us
-(duty 10 % selama satu tick = 5 periode PWM) memberi ipk 0.4-0.6 A, cocok dengan hitungan (Vin/L x 1 us
-bertingkat 5 siklus, Vo naik ~0.1 V per burst = ~25 uC, juga cocok). Sesekali satu sampel ACS 3.0-3.7 A
-dengan sampel tetangga 0.1-0.4 A: mustahil secara fisik (naik maks ~0.7 A per 8.16 us di duty 10 %), jadi
-derau switching di PA1. Filter lama (abaikan satu, trip bila ada lagi dalam 2 ms) kalah karena spike muncul
-hampir tiap burst (10:52:43: dua spike berjarak 0.2 ms). Catatan: PAR di latest_fault.txt tanpa `ton=`
-berarti GUI yang dipakai masih instance lama; firmware sudah 2b (duty 10 % = 1 us).
+Board result on firmware 2b (owner): immediate OCP_PEAK at ON, 4x in a row (captures 10:52:24..10:52:53).
+All during start-up (Vo 0.6-0.9 V, vref 0.06-0.12 V), not during load disconnect. Capture contents: each 1 us burst
+(10 % duty for one tick = 5 PWM periods) gives ipk 0.4-0.6 A, matching calculation (Vin/L x 1 us
+stepped over 5 cycles, Vo rises ~0.1 V per burst = ~25 uC, also matches). Occasional single ACS sample at 3.0-3.7 A
+with neighboring samples 0.1-0.4 A: physically impossible (max rise ~0.7 A per 8.16 us at 10 % duty), so it is
+switching noise on PA1. Old filter (ignore one, trip if another within 2 ms) was overwhelmed because spikes appeared
+almost every burst (10:52:43: two spikes 0.2 ms apart). Note: PAR in latest_fault.txt without `ton=`
+means the GUI used was still an old instance; firmware was already 2b (10 % duty = 1 us).
 
-Perubahan: `awdImpossibleStep()` di ADC_IRQHandler. Sampel pemicu (dicari dari DMA NDTR) dibandingkan
-dengan sampel ACS sebelumnya; bila lompatannya > (Vin-Vo)/(0.8 L) x min(T_SCAN, 2d/f) x 1.5 + 0.3 A, itu
-derau: dihitung di `awd=`, driver lanjut, tidak dihitung sebagai kejadian AWD. Lompatan yang mungkin secara
-fisik tetap lewat logika lama (repeat 2 ms). Hubung singkat nyata naik bertahap antar sampel -> tetap trip.
-Harness: stub DMA NDTR; 7b diperbarui (spike tunggal tiap 0.2 ms tidak trip, arus tinggi beruntun tetap
-trip); 7b2 baru = rekaman 10:52 (spike 3.4 A di burst saat start-up). Dengan filter lama 7b2 gagal
-(OCP_PEAK, Vo 0), dengan filter baru lolos. Semua tes lolos, firmware 67,672 B. Belum diflash.
-Yang perlu dicek di board: start tanpa fault, `awd=` naik (wajar, itu spike yang disaring), lalu uji cabut
-beban dari sesi 2b. Bila `awd=` naik sangat cepat saat kerja normal, sumber derau PA1 perlu dilihat
-(RC di pin ACS, routing ground), bukan dinaikkan ambangnya.
+Changes: `awdImpossibleStep()` in ADC_IRQHandler. Trigger sample (located from DMA NDTR) is compared
+with the previous ACS sample; if the jump is > (Vin-Vo)/(0.8 L) x min(T_SCAN, 2d/f) x 1.5 + 0.3 A, it is
+noise: counted in `awd=`, driver continues, not counted as an AWD event. Physically possible jumps
+still go through the old logic (repeat within 2 ms). Real short circuits rise gradually across samples -> still trip.
+Harness: DMA NDTR stub; 7b updated (single spike every 0.2 ms does not trip, sustained high current still
+trips); new 7b2 = 10:52 capture (3.4 A spike in start-up burst). With the old filter 7b2 failed
+(OCP_PEAK, Vo 0), with the new filter it passes. All tests pass, firmware 67,672 B. Not yet flashed.
+What to check on the board: starts without fault, `awd=` increments (normal, those are filtered spikes), then test load
+disconnect from session 2b. If `awd=` increments very rapidly during normal operation, the PA1 noise source needs inspection
+(RC on ACS pin, ground routing), rather than raising the threshold.
 
-## SERAH TERIMA 2026-12-04, sesi 2b
+## HANDOVER 2026-12-04, session 2b
 
-Hasil board dari perbaikan sesi 2 (pemilik): cabut beban -> tidak fault lagi, tetapi Vo turun ke 3-4 V.
-Pemilik minta transien dan respons tunak lebih halus. Perubahan (belum diflash, belum diuji di board):
-1. **On-time minimum pulsa HO 1 us** (`tonMin`, `BREF <us> <%> <ton_ns>`, PAR `ton=`, slider "Ton min ns").
-   Duty di bawahnya dikeluarkan sebagai burst (akumulator sisa duty antar-tick). `DMIN` dihapus.
-   Hipotesis (belum diukur): pulsa < ~0.4 us tidak menyalakan MOSFET, D1 tidak konduksi, bootstrap tidak
-   terisi, tetapi tiap pulsa mengambil muatan gerbang (~50 nC) dari 1.1 uF. Rekaman: HO mati tepat
-   setelah duty 2-3 % (0.2-0.3 us) lalu duty 0 selama 5 ms. Denyut penyegar 3 % lama (0.3 us) justru
-   ikut menguras. Model ini di harness (`Boot::tCond`) mereproduksi kejadian board tanpa paksaan.
-2. **Denyut penyegar paling sedikit on-time minimum, default tiap 1000 us** (dulu 300 us): satu tick
-   penyegar 1 us menyalurkan ~0.9 uC; tiap 300 us = ~3 mA, Vo merambat naik tanpa bleeder.
-3. **Feed-forward duty DCM**: d_ff = min(Vo/Vin, sqrt(2 L f iref (Vo+Vd) / ((Vin-Vo)(Vin+Vd)))), iref
-   difilter ~0.5 ms. Dulu Ii harus menempuh ~-Vo tiap perubahan beban ringan (duty turun pelan 10 ms).
-Harness (skenario 7e baru, ESP 50 mA dicabut, sisa 550 ohm, tanpa paksaan): firmware sesi 2 -> HO mati,
-Vo 2.8 V; sekarang Vo 4.99..5.04 V, riak tunak ~16 mVpp, 40 dan 100 kHz. Lolos juga dengan tCond
-0.2..0.9 us dan L +-20 %. 7c (0.5 A dicabut) Vmaks 7.08 -> 5.76 V. Profil Pi tidak berubah.
-Catatan: dengan L +20 % di semua skenario, 4 tes Pi gagal tipis (sama persis tanpa perubahan ini: batas
-uji ketat) dan STEP 7 V menetap di 6.964 V dalam 400 ms (baru, kecil).
-Duty 15 % di board dengan "0.2 A" hanya cocok dengan L 47 uH bila beban ~45 mA: offset ACS ~0.15 A.
-**Cek di board:** `build=`, `ton=1000`, `bref=1000`, `isravg`/`miss` (ISR tambah satu sqrtf), lalu cabut
-beban: Vo harus tetap ~5 V dan `hod=` tidak bertambah. Bila Vo masih jatuh: coba `BREF 1000 3 1500`
-(slider Ton) live; bila tidak membantu, hipotesis pulsa sempit salah -> osiloskop VB-VS.
+Board result from session 2 fix (owner): load disconnect -> no longer faults, but Vo drops to 3-4 V.
+Owner requested smoother transient and steady-state response. Changes (not yet flashed, not yet tested on board):
+1. **Minimum HO pulse on-time 1 us** (`tonMin`, `BREF <us> <%> <ton_ns>`, PAR `ton=`, "Ton min ns" slider).
+   Duty below this is emitted as bursts (inter-tick duty remainder accumulator). `DMIN` removed.
+   Hypothesis (not yet measured): pulses < ~0.4 us do not turn on the MOSFET, D1 does not conduct, bootstrap does not
+   charge, yet each pulse draws gate charge (~50 nC) from 1.1 uF. Capture: HO died right
+   after 2-3 % duty (0.2-0.3 us) followed by 0 duty for 5 ms. The old 3 % refresh pulse (0.3 us) actually
+   contributed to draining it. This model in the harness (`Boot::tCond`) reproduces the board event without forcing it.
+2. **Refresh pulse at least minimum on-time, default every 1000 us** (previously 300 us): one 1 us
+   refresh tick delivers ~0.9 uC; every 300 us = ~3 mA, causing Vo to creep upward without a bleeder.
+3. **DCM duty feed-forward**: d_ff = min(Vo/Vin, sqrt(2 L f iref (Vo+Vd) / ((Vin-Vo)(Vin+Vd)))), iref
+   filtered ~0.5 ms. Previously Ii had to traverse ~-Vo on every light-load change (duty dropped slowly over 10 ms).
+Harness (new scenario 7e, 50 mA ESP unplugged, 550 ohm remaining, unforced): session 2 firmware -> HO dies,
+Vo 2.8 V; now Vo 4.99..5.04 V, steady-state ripple ~16 mVpp, 40 and 100 kHz. Also passes with tCond
+0.2..0.9 us and L +-20 %. 7c (0.5 A unplugged) Vmax 7.08 -> 5.76 V. Pi profile unchanged.
+Note: with L +20 % across all scenarios, 4 Pi tests fail narrowly (identical without this change: tight test
+limits) and STEP 7 V settles at 6.964 V in 400 ms (new, minor).
+15 % duty on the board at "0.2 A" only matches L 47 uH if actual load is ~45 mA: ACS offset ~0.15 A.
+**Check on board:** `build=`, `ton=1000`, `bref=1000`, `isravg`/`miss` (ISR added one sqrtf), then unplug
+load: Vo should stay ~5 V and `hod=` should not increment. If Vo still drops: try `BREF 1000 3 1500`
+(Ton slider) live; if that does not help, the narrow-pulse hypothesis is wrong -> scope VB-VS.
 
-## SERAH TERIMA 2026-12-04, sesi 2
+## HANDOVER 2026-12-04, session 2
 
-**Perbaikan OCP_PEAK saat beban dicabut (belum diflash, belum diuji di board).** Diagnosis dari
-`fault_20261204_015052.csv`: setelah beban dicabut, Vo turun dengan laju tetap ~40 V/s (hanya arus
-bleeder ~9 mA) walau duty naik ke 90 %, lalu di Vo ~3.2 V iL 2.8 A dalam satu tick -> OCP_PEAK.
-Ambang 3.2 V cocok dengan VBS = Vin - Vf(D2) - Vo menyentuh UVLO VBS IR2113: begitu HO mati,
-MOSFET tidak menyala, VS diam di Vo, bootstrap tidak bisa terisi sampai Vo turun. **Apa yang
-menjatuhkan VBS di bawah UVLO masih belum diketahui** (perlu osiloskop VB-VS); yang diperbaiki
-adalah akibatnya:
-1. Batas atas integrator arus `Ii <= II_MAX_V + II_MAX_R * iL` (1.0 V + 0.2 ohm). Di kerja normal
-   Ii < ~0.7 V; tanpa batas Ii naik sampai duty 90 % selama HO mati.
-2. Deteksi "sisi atas tidak merespons" (Ii di batas, iL < 0.4 A, Vo < setpoint - 0.5 V selama 2 ms):
-   ramp setpoint ditahan di Vo dan Ii = 0, jadi saat HO hidup lagi konverter mulai lunak dari Vo
-   (8 V/s) seperti start biasa. Tanpa ini harness memberi overshoot 7-8 V. Dihitung di PAR `hod=`.
-3. Stall kini juga dihitung saat Ii di batas (bukan hanya u di DMAX).
-Harness: model bootstrap IR2113 (UVLO 8.2/8.6 V dari ingatan, belum datasheet) ditambahkan ke
-`test_control.cpp`, skenario **7d** mereproduksi rekaman board (firmware lama: OCP_PEAK, iL 2.86 A)
-dan lolos dengan firmware baru (iL maks 0.5 A, Vmaks 5.02 V, 40 dan 100 kHz). Skenario lain tidak
-berubah (dibandingkan dengan II_MAX_V = 100). `hod=` 0 di semua skenario normal termasuk lonjakan Pi.
-Simulator GUI ikut memakai batas integrator. GUI menyimpan `hod`, `bref`, `brefd` di `latest_fault.txt`.
+**OCP_PEAK fix on load disconnect (not yet flashed, not yet tested on board).** Diagnosis from
+`fault_20261204_015052.csv`: after unplugging the load, Vo falls at a steady rate ~40 V/s (only ~9 mA
+bleeder current) even as duty ramps up to 90 %, then at Vo ~3.2 V iL jumps to 2.8 A in one tick -> OCP_PEAK.
+The 3.2 V threshold matches VBS = Vin - Vf(D2) - Vo hitting the IR2113 VBS UVLO: once HO turns off,
+the MOSFET does not switch, VS sits at Vo, and bootstrap cannot recharge until Vo drops. **What pulls
+VBS below UVLO is still unknown** (needs an oscilloscope on VB-VS); what was fixed here
+is the consequence:
+1. Current integrator upper limit `Ii <= II_MAX_V + II_MAX_R * iL` (1.0 V + 0.2 ohm). In normal operation
+   Ii < ~0.7 V; without a clamp Ii winds up to 90 % duty while HO is dead.
+2. "High-side not responding" detection (Ii at limit, iL < 0.4 A, Vo < setpoint - 0.5 V for 2 ms):
+   setpoint ramp is held at Vo and Ii = 0, so when HO revives the converter soft-starts from Vo
+   (8 V/s) like a normal start-up. Without this the harness produces a 7-8 V overshoot. Counted in PAR `hod=`.
+3. Stall is now also counted when Ii is at limit (not only when u is at DMAX).
+Harness: IR2113 bootstrap model (UVLO 8.2/8.6 V from memory, not yet verified against datasheet) added to
+`test_control.cpp`, scenario **7d** reproduces the board capture (old firmware: OCP_PEAK, iL 2.86 A)
+and passes with the new firmware (iL max 0.5 A, Vmax 5.02 V, 40 and 100 kHz). Other scenarios are
+unchanged (compared against II_MAX_V = 100). `hod=` is 0 in all normal scenarios including Pi spikes.
+GUI simulator also uses the integrator limit. GUI saves `hod`, `bref`, `brefd` in `latest_fault.txt`.
 
-**Yang diharapkan di board setelah flash:** cabut beban saat ON -> tidak fault; Vo masih bisa turun
-ke ~3 V (HO masih mati, akar belum diperbaiki), lalu naik pelan kembali ke VSET; `hod=` bertambah 1.
-Bila `hod=` naik tapi Vo tidak turun, deteksi palsu: laporkan. Cek `build=` dulu.
-Rekaman UVLO_IN 01:54 (Vin < 10 V selama 10 ms saat RUN, beban ~0.3 A) belum dijelaskan; file itu
-ditulis GUI lama (tanpa telemetri Vin), jadi Vin sebenarnya tidak terekam.
+**Expected on board after flashing:** unplug load while ON -> no fault; Vo may still drop
+to ~3 V (HO still drops out, root cause not yet fixed), then slowly ramp back up to VSET; `hod=` increments by 1.
+If `hod=` increments while Vo did not drop, false detection: report it. Check `build=` first.
+The 01:54 UVLO_IN capture (Vin < 10 V for 10 ms during RUN, ~0.3 A load) is unexplained; that file was
+written by an older GUI (without Vin telemetry), so actual Vin was not recorded.
 
-## SERAH TERIMA 2026-12-04 (sesi 1)
+## HANDOVER 2026-12-04 (session 1)
 
-**Masalah terbuka utama: cabut beban saat ON -> OCP_PEAK.** Pemilik mencabut ESP32-C3 (beban
-~0.2 A di 5 V) saat output RUN, selalu fault. Data: `gui/captures/latest_fault.txt` dan
-`fault_*.csv` (6 rekaman identik). Urutan di kotak hitam: Vo bump ke 5.26 V, duty 0 selama ~5 ms,
-lalu Vo TURUN 5.2 -> 3.2 V dalam ~50 ms sementara duty naik ke 90 % dan arus rata-rata ~0.1 A
-(noise ACS), lalu di Vo ~3.23 V arus melonjak (puncak 3-7 A) -> OCP_PEAK. Di duty >= 0.3 konverter
-normal menyalurkan ~0.5 W, jadi **sisi atas tidak menyalurkan energi selama ~50 ms**.
-- **Sudah dikesampingkan:** Vin jatuh (pemilik: Vin stabil selalu), kapasitor bootstrap habis
-  karena duty 0 (C7 1 uF + C8 100 nF = 1.1 uF; drop ~1 V per 5 ms), gain PI (default dipakai),
-  zero ACS (di-ukur ulang tiap ON), CPU kurang (`miss=0`, `isravg` ~5 us).
-- **Belum dikesampingkan:** masalah jalur gerbang/driver IR2113 (HO tidak menyala), pembacaan
-  Vo/arus yang salah, dinamika DCM yang belum dipahami. Ide uji: `BREF 0 0` (matikan denyut
-  penyegar) vs `BREF 100 5` lalu bandingkan; ukur VB-VS dan gerbang Q2 dengan osiloskop saat
-  Vo turun; tambahkan Vin dan flag HO ke kotak hitam. Jangan menyimpulkan dari rekaman saja:
-  perekam 10 kHz (BB_DIV 2) tidak menangkap denyut penyegar tiap N tick bila N genap.
+**Main open issue: unplugging load while ON -> OCP_PEAK.** Owner unplugged ESP32-C3 (~0.2 A load
+at 5 V) while output was RUN; always faults. Data: `gui/captures/latest_fault.txt` and
+`fault_*.csv` (6 identical captures). Sequence in blackbox: Vo bumps to 5.26 V, duty 0 for ~5 ms,
+then Vo DROPS 5.2 -> 3.2 V over ~50 ms while duty ramps to 90 % and average current is ~0.1 A
+(ACS noise), then at Vo ~3.23 V current spikes (3-7 A peak) -> OCP_PEAK. At duty >= 0.3 the converter
+normally delivers ~0.5 W, so **the high-side is not delivering energy for ~50 ms**.
+- **Ruled out:** Vin sag (owner: Vin always stable), bootstrap capacitor draining due to
+  0 duty (C7 1 uF + C8 100 nF = 1.1 uF; drop ~1 V per 5 ms), PI gains (defaults used),
+  ACS zero (re-measured on every ON), insufficient CPU (`miss=0`, `isravg` ~5 us).
+- **Not yet ruled out:** gate/IR2113 driver path issue (HO not turning on), wrong Vo/current
+  readings, poorly understood DCM dynamics. Test ideas: `BREF 0 0` (disable refresh
+  pulse) vs `BREF 100 5` and compare; scope VB-VS and Q2 gate while
+  Vo drops; add Vin and HO flag to blackbox. Do not conclude from captures alone:
+  the 10 kHz recorder (BB_DIV 2) misses every-N-tick refresh pulses when N is even.
 
-**Status firmware (build di `buck_ctrl.ino`, 20 kHz, gain default 1.0 / 0.8 800 / 1.0):**
-zero ACS tiap ON; filter spike AWD (aktif hanya bila ILIM+1.5 < 4 A); `miss=`/`isravg=`/`awd=`;
-`iref` boleh negatif sampai -3 A (beban nol tidak lari ke Vin); denyut penyegar bootstrap
-(`BREF`, default 300 us 3 %); `build=` di `ID`. Prioritas tick TIM4 harus tetap 2 (1 membuat
-Vo berosilasi). Gain tinggi (VLOOP 2.0, ILOOP 0.7 1000) berosilasi di board walau lolos harness.
-Pemilik mengaku sudah flash build terbaru tetapi **belum diverifikasi lewat `build=`**.
+**Firmware status (build in `buck_ctrl.ino`, 20 kHz, default gains 1.0 / 0.8 800 / 1.0):**
+zero ACS on every ON; AWD spike filter (active only when ILIM+1.5 < 4 A); `miss=`/`isravg=`/`awd=`;
+`iref` allowed negative down to -3 A (no-load does not run away to Vin); bootstrap refresh pulse
+(`BREF`, default 300 us 3 %); `build=` in `ID`. TIM4 tick priority must remain 2 (1 makes
+Vo oscillate). High gains (VLOOP 2.0, ILOOP 0.7 1000) oscillate on the board even though they pass the harness.
+Owner claimed to have flashed the latest build, but this is **not yet verified via `build=`**.
 
-**GUI:** slider Gain live + Refresh (tab Monitor), tampilan arus pakai INA219, rekaman fault
-otomatis ke `gui/captures/`, peringatan ISR memakai `miss`/`isravg`. Tutup GUI lama sebelum
-membuka yang baru (Python memuat konstanta sekali).
+**GUI:** Live Gain sliders + Refresh (Monitor tab), current display uses INA219, automatic fault
+captures to `gui/captures/`, ISR warnings use `miss`/`isravg`. Close old GUI instances before
+opening a new one (Python loads constants once).
 
-**Hal lain yang belum terbukti di hardware:** L1 mungkin jenuh di ~3 A (pod USB 2-3 A memicu
-OCP_PEAK, ILIM disarankan 2.5 A); kenaikan Vo saat 0.5 A dicabut di harness 7.15 V (preset Pi
-OVP 6.5 V bisa trip); ESP bridge belum diflash ulang untuk perintah `BREF`; Vo terbaca ~0.5 V saat
-OFF belum dibandingkan multimeter.
+**Other items not yet proven on hardware:** L1 may saturate around ~3 A (2-3 A USB pod triggered
+OCP_PEAK, ILIM recommended at 2.5 A); Vo rise when 0.5 A is unplugged in harness is 7.15 V (Pi preset
+OVP 6.5 V can trip); ESP bridge has not been reflashed for the `BREF` command; Vo reading ~0.5 V when
+OFF has not been checked against a multimeter.
 
-**Jebakan proses:** (1) tes harness tidak punya noise sensor/jitter, gain hasil sweep harness
-sudah pernah membuat osilasi di board; (2) menulis `
-` di string C++ lewat heredoc Python
-di sesi ini berubah jadi baris baru sungguhan: pakai alat Edit untuk string yang memuat `
-`;
-(3) `python tests/run_tests.py` butuh `export PATH=/c/msys64/ucrt64/bin:$PATH` di bash.
+**Process pitfalls:** (1) the test harness has no sensor noise/jitter—gains from a harness sweep
+previously caused oscillation on the board; (2) writing `\n` in C++ strings via a Python heredoc
+in this session turned into an actual newline: use the Edit tool for strings containing `\n`;
+(3) `python tests/run_tests.py` requires `export PATH=/c/msys64/ucrt64/bin:$PATH` in bash.
 
-## Tujuan tugas (dari dosen, disampaikan pemilik)
+## Assignment goal (from lecturer, relayed by owner)
 
-Meniru modul buck XL4015: **L dan C sengaja disamakan** dengan XL4015 (L1 47 uH,
-C1 220 uF), tetapi IC kontrolnya diganti **mikrokontroler** (STM32F411) yang
-menjalankan kontrol closed-loop sendiri, lengkap dengan GUI monitor dan kontrol.
+Mimic the XL4015 buck module: **L and C are intentionally matched** to the XL4015 (L1 47 uH,
+C1 220 uF), but the control IC is replaced by a **microcontroller** (STM32F411) running
+its own closed-loop control, complete with a monitoring and control GUI.
 
-Target tambahan dari pemilik (2026-12-03): **bisa 5 A dan bisa menyalakan Raspberry Pi**.
+Additional target from owner (2026-12-03): **capable of 5 A and powering a Raspberry Pi**.
 
-Konsekuensi untuk agent berikutnya:
-- **Jangan menyarankan mengganti L/C.** Itu bagian dari spesifikasi tugas. Optimasi
-  boleh lewat frekuensi switching (`FREQ`), gain PI, dan proteksi, bukan nilai L/C.
-- Tolok ukur yang wajar adalah perilaku modul XL4015 (kisaran Vin/Vout, current limit
-  CC, kestabilan, ripple), bukan efisiensi maksimum.
-- Perbandingan XL4015 asli lawan board ini mungkin diminta untuk laporan. Spesifikasi
-  XL4015 di bawah ini dari ingatan dan **belum diverifikasi ke datasheet**:
-  switching tetap sekitar 180 kHz, Vin sekitar 8 sampai 36 V, arus keluaran maksimum
-  sekitar 5 A. Verifikasi sebelum dipakai di laporan.
+Implications for the next agent:
+- **Do not suggest changing L/C.** That is part of the assignment specification. Optimization
+  may use switching frequency (`FREQ`), PI gains, and protections, not L/C values.
+- A fair benchmark is the behavior of the XL4015 module (Vin/Vout range, CC current limit,
+  stability, ripple), rather than maximum efficiency.
+- A comparison of the genuine XL4015 vs this board may be requested for the report. XL4015 specs
+  below are from memory and **not yet verified against the datasheet**:
+  fixed switching around 180 kHz, Vin around 8 to 36 V, maximum output current
+  around 5 A. Verify before using in the report.
 
-## Struktur
+## Structure
 
 ```
-PBL-Hardware\Code\v.1 aman\   (dipindah 2026-12-07 dari Electronics Design\REVISI_1\Program\)
-  README.md                    ringkasan proyek untuk portofolio (arsitektur, hasil, cara pakai)
-  PROGRESS.md                  (file ini)
-  Buck Monitor.lnk             shortcut ke gui\buck_monitor.py (juga di Desktop), sudah diarahkan ke folder baru
-  firmware\buck_ctrl\          STM32 (STM32duino): kontrol, proteksi, perekam, protokol
-  firmware\esp_bridge\         ESP32-C3: jembatan UART <-> HTTP/SSE + dashboard web
-  firmware\archive\            buck_ctrl_v1.3.ino (pembanding untuk docs/make_figures.py)
-  gui\buck_monitor.py          titik masuk GUI 2.0 (--sim / --usb / --wifi)
-  gui\buckgui\                 paket GUI: app, tabs, widgets, transport, sim, analysis, report
-  gui\assets\, gui\tools\      logo buck.ico/png, make_icon.py, install_shortcut.py
-  gui\legacy\                  GUI 1.x (buck_monitor_v1.py) dan buck_monitor.html lama, arsip
-  tests\                       uji host C++ (firmware-in-the-loop, link, perekam) + Python
+PBL-Hardware\Code\v.1 aman\   (moved 2026-12-07 from Electronics Design\REVISI_1\Program\)
+  README.md                    project summary for portfolio (architecture, results, usage)
+  PROGRESS.md                  (this file)
+  Buck Monitor.lnk             shortcut to gui\buck_monitor.py (also on Desktop), already pointed to new folder
+  firmware\buck_ctrl\          STM32 (STM32duino): control, protection, recorder, protocol
+  firmware\esp_bridge\         ESP32-C3: UART <-> HTTP/SSE bridge + web dashboard
+  firmware\archive\            buck_ctrl_v1.3.ino (baseline comparison for docs/make_figures.py)
+  gui\buck_monitor.py          GUI 2.0 entry point (--sim / --usb / --wifi)
+  gui\buckgui\                 GUI package: app, tabs, widgets, transport, sim, analysis, report
+  gui\assets\, gui\tools\      buck.ico/png logos, make_icon.py, install_shortcut.py
+  gui\legacy\                  old GUI 1.x (buck_monitor_v1.py) and buck_monitor.html, archive
+  tests\                       C++ host tests (firmware-in-the-loop, link, recorder) + Python
   docs\                        KONTROL.md, HARDWARE_5A.md, PROTOCOL.md, img\, make_figures.py
 ```
 
-Skematik/PCB KiCad disalin (2026-12-07) dari `Electronics Design\REVISI_1\` ke `hardware\kicad\`
-dan diganti nama `buck_converter.kicad_*` (referensi sheetfile dan `(project ...)` di dalam file ikut
-diganti). Desain lama: `hardware\archive\` (early_single_board, stacked_top_board, stacked_bottom_board).
-Folder `Electronics Design\` asli tidak diubah. Belum dibuka di KiCad setelah rename.
-Folder lama `REVISI_1\Program\` (dan `REVISI_1\buck_ctrl\`) sudah kosong tapi mungkin masih ada (terkunci
-oleh shell saat dipindah). Hapus manual.
+KiCad schematics/PCB were copied (2026-12-07) from `Electronics Design\REVISI_1\` to `hardware\kicad\`
+and renamed `buck_converter.kicad_*` (sheetfile references and `(project ...)` inside the files were also
+updated). Older designs: `hardware\archive\` (early_single_board, stacked_top_board, stacked_bottom_board).
+The original `Electronics Design\` folder was left untouched. Not yet opened in KiCad after renaming.
+Old `REVISI_1\Program\` (and `REVISI_1\buck_ctrl\`) folders are already empty but may still exist (locked
+by a shell during the move). Delete manually.
 
-## Hardware (dikonfirmasi pemilik)
+## Hardware (confirmed by owner)
 
-- MCU: STM32F411CEU6 (Black Pill), core STM32duino, port USB CDC (VID 0x0483).
-- MOSFET Q2: **STP65NF06**. Sensor arus: **ACS712-20A**. INA219: shunt diganti **R010 (0.01 ohm)**.
-- Lainnya sesuai skematik: L1 47 uH, C1 220 uF (output), C9 470 uF, D1 MBR2045CT,
-  IR2113S (U4), F1 fuse 6 A, L7805 (U6), ESP32-C3 SuperMini di UART.
-- Topologi: buck asinkron (satu NMOS high-side + dioda catch D1).
+- MCU: STM32F411CEU6 (Black Pill), STM32duino core, USB CDC port (VID 0x0483).
+- MOSFET Q2: **STP65NF06**. Current sensor: **ACS712-20A**. INA219: shunt replaced with **R010 (0.01 ohm)**.
+- Other components per schematic: L1 47 uH, C1 220 uF (output), C9 470 uF, D1 MBR2045CT,
+  IR2113S (U4), F1 6 A fuse, L7805 (U6), ESP32-C3 SuperMini on UART.
+- Topology: asynchronous buck (one high-side NMOS + catch diode D1).
 
-## Temuan dari netlist PCB (diparse dengan regex, kasar, verifikasi di KiCad)
+## Findings from PCB netlist (regex-parsed, rough, verify in KiCad)
 
-- ACS712: R8 10k (ACS_OUT ke tap), R9 10k + R15 10k seri ke GND, jadi pembagi
-  = 20k/30k = **0.667**. Cocok dengan `ACS_DIV_A` di firmware.
-- ACS712 pin IP ada antara L1 dan VOUT (mengukur arus induktor/output).
-- IR2113: VCC (pin 3) langsung ke **F_VIN** (tegangan input, tanpa regulator),
-  VDD logika (pin 11) ke 3V3, bootstrap D2 (FR107) dari F_VIN ke VB. LO tidak dipakai.
-  Gate: HO ke R1 22 ohm ke GATE, R2 10k GATE ke NodeSW.
-- Shunt INA219 ada di jalur output (VIN+ ke VOUT, VIN- ke VOUT_M, lalu J4).
-- L7805 disuplai dari F_VIN.
-- Belum ketemu: nilai kapasitor bootstrap (VB ke VS), RC filter di PA0/PA1/PA4.
+- ACS712: R8 10k (ACS_OUT to tap), R9 10k + R15 10k in series to GND, so divider
+  = 20k/30k = **0.667**. Matches `ACS_DIV_A` in firmware.
+- ACS712 IP pins are between L1 and VOUT (measuring inductor/output current).
+- IR2113: VCC (pin 3) connects directly to **F_VIN** (input voltage, no regulator),
+  logic VDD (pin 11) to 3V3, bootstrap D2 (FR107) from F_VIN to VB. LO is unused.
+  Gate: HO to R1 22 ohm to GATE, R2 10k from GATE to NodeSW.
+- INA219 shunt is in the output path (VIN+ to VOUT, VIN- to VOUT_M, then J4).
+- L7805 is supplied from F_VIN.
+- Not yet found: bootstrap capacitor value (VB to VS), RC filters on PA0/PA1/PA4.
 
-## Sesi 2026-12-04 (bring-up pertama: OCP_PEAK saat ON, sudah diatasi)
+## Session 2026-12-04 (first bring-up: OCP_PEAK at ON, resolved)
 
-**Terbukti di hardware (pemilik):** setelah dua perbaikan di bawah, ON tanpa beban berjalan
-tanpa fault. Perbaikan pertama saja belum cukup (fault pindah ke gejala kedua), jadi
-yang terbukti hanya kombinasinya. Nilai `isr=` setelah 20 kHz belum dilaporkan.
+**Proven on hardware (owner):** after the two fixes below, ON with no load ran
+without faulting. The first fix alone was insufficient (the fault shifted to the second symptom), so
+only the combination is proven. The `isr=` value after switching to 20 kHz has not been reported yet.
 
-### Kesalahan yang terjadi, dan aturan agar tidak terulang
+### Mistakes made, and rules to prevent recurrence
 
-1. **Zero ACS712 hanya diukur sekali saat boot.** Boot (hanya USB): 1783.6 count; setelah
-   Vin 12 V masuk: 1975.8 (selisih 192 count, sekitar 2.7 A). ACS712 ratiometrik, Vcc-nya
-   bergeser (sekitar 4.3 V lalu 4.77 V), jadi zero ikut bergeser.
-   - Gejala: `FAULT OCP_PEAK` di tick pertama RUN dengan `duty=0.0` dan `iavg` ~1.1 A
-     tanpa beban. **Duty 0 tapi arus terbaca besar berarti sensor, bukan beban.**
-   - Perbaikan: `outputOn()` memanggil `zeroAcs()` di tiap `ON` (driver masih mati), dan
-     menolak dengan `ERR SENSOR` bila Vcc sensor di luar 4.2..5.8 V.
-   - Aturan: kalibrasi `ZERO` manual juga harus dilakukan dengan Vin hidup, tanpa ON.
-2. **ISR kontrol 28 us pada loop 40 kHz (periode 25 us), 112 %.** Firmware 1.4 dirilis
-   dengan 40 kHz padahal durasi ISR belum pernah diukur di chip. Harness PC tidak bisa
-   mengukur beban CPU.
-   - Gejala: OCP_PEAK dengan `duty=45.7 %`, Vo 3.28 V, puncak jauh di atas rata-rata;
-     diagnosis GUI menampilkan "ISR kontrol 28.0 us dari periode 25 us (112 %)".
-   - Perbaikan: `CTRL_HZ` 40000 -> **20000**, `NS` 3 -> 6, `BB_DIV` 4 -> 2 (kotak hitam
-     tetap 10 kHz). `outputOn()` kini butuh stub `zeroAcs()` di `test_control.cpp`.
-   - `gui/buckgui/protocol.py` punya `CTRL_HZ` sendiri (dipakai peringatan `isr=`, skala
-     waktu Scope, dan simulator). **Ubah bersamaan dengan `CTRL_HZ` firmware**, kalau tidak
-     GUI tetap membandingkan `isr=` dengan periode lama (kejadian: GUI melaporkan "113 %"
-     dari 25 us padahal firmware sudah 20 kHz; sebenarnya 28.3 us dari 50 us = 57 %).
-   - Aturan: **setelah flash apa pun yang mengubah ISR, baca `isr=` dari GET sebelum ON.**
-     Batas aman 60 % periode (GUI memperingatkan). Penyebab 28 us (ribuan siklus untuk
-     satu ISR) belum diprofil; kemungkinan FPU/flag compiler atau preempsi ISR lain.
-3. **"Semua lolos tes" bukan "siap hardware".** Harness FIL tidak memodelkan drift Vcc
-   sensor, waktu CPU, atau urutan power-up USB lalu 12 V. Setiap rilis firmware baru wajib
-   urutan bring-up di bawah, dan jangan menyebut fitur "bekerja" sebelum dicoba di board.
-4. Cara membaca log trip: `EVT,TRIP` memuat `zero`, `peak`, `avg`, `vo`, `duty`. Bandingkan
-   `zero` dengan nilai `ZERO` terbaru, dan cek apakah arus ada saat `duty=0`.
+1. **ACS712 zero was only measured once at boot.** Boot (USB only): 1783.6 counts; after
+   12 V Vin was applied: 1975.8 (192 count difference, ~2.7 A). ACS712 is ratiometric; its Vcc
+   shifted (~4.3 V then 4.77 V), shifting zero along with it.
+   - Symptom: `FAULT OCP_PEAK` on the first RUN tick with `duty=0.0` and `iavg` ~1.1 A
+     at no load. **0 duty with high measured current means sensor, not load.**
+   - Fix: `outputOn()` calls `zeroAcs()` on every `ON` (while driver is still off), and
+     rejects with `ERR SENSOR` if sensor Vcc is outside 4.2..5.8 V.
+   - Rule: manual `ZERO` calibration must also be performed with Vin live, without ON.
+2. **Control ISR took 28 us in a 40 kHz loop (25 us period), 112 %.** Firmware 1.4 was released
+   at 40 kHz without ever measuring ISR duration on the chip. The PC harness cannot
+   measure CPU load.
+   - Symptom: OCP_PEAK with `duty=45.7 %`, Vo 3.28 V, peak far above average;
+     GUI diagnosis displayed "Control ISR 28.0 us out of 25 us period (112 %)".
+   - Fix: `CTRL_HZ` 40000 -> **20000**, `NS` 3 -> 6, `BB_DIV` 4 -> 2 (blackbox
+     remains 10 kHz). `outputOn()` now requires a `zeroAcs()` stub in `test_control.cpp`.
+   - `gui/buckgui/protocol.py` has its own `CTRL_HZ` (used for `isr=` warnings, Scope
+     time scale, and simulator). **Update it together with firmware `CTRL_HZ`**, otherwise
+     the GUI continues comparing `isr=` against the old period (what happened: GUI reported "113 %"
+     of 25 us when firmware was already 20 kHz; actual was 28.3 us of 50 us = 57 %).
+   - Rule: **after any flash that touches the ISR, read `isr=` from GET before ON.**
+     Safe limit is 60 % of period (GUI warns). Cause of the 28 us (thousands of cycles for
+     one ISR) is not yet profiled; possibly FPU/compiler flags or preemption by other ISRs.
+3. **"All tests pass" does not mean "hardware ready".** The FIL harness does not model sensor Vcc
+   drift, CPU execution time, or USB-then-12 V power-up sequencing. Every new firmware release must follow
+   the bring-up sequence below, and never call a feature "working" before testing on the board.
+4. How to read trip logs: `EVT,TRIP` includes `zero`, `peak`, `avg`, `vo`, `duty`. Compare
+   `zero` with the latest `ZERO` value, and check whether current is present when `duty=0`.
 
-### Masih terbuka dari sesi ini
+### Still open from this session
 
-- Tes Python (`test_raspberry_pi_load_steps`, simulator GUI) juga gagal di 0.4->5.0 A
-  (Vmin 4.16 V, batas 4.2 V) karena alasan yang sama; 24 tes Python lain lolos.
-- **Gain default tetap 1.0 / 0.8 800 (terbukti di hardware).** Sempat diganti ke `VLOOP 2.0`,
-  `ILOOP 0.7 1000` hasil sweep harness PC (lolos semua tes, nominal lebih baik), tetapi di
-  board nyata Vo berosilasi (sigma 58 mV dalam 3 s) dan diagnosis GUI memperingatkan. Gain
-  hasil harness **dikembalikan**. Pelajaran: harness tidak punya noise sensor/jitter, jadi
-  gain yang lebih tinggi dari yang sudah terbukti hanya boleh jadi saran untuk dicoba live
-  lewat `VLOOP`/`ILOOP` (tanpa flash), jangan jadi default sebelum dicoba di board.
-  Konsekuensi: Vmin lonjakan 0.4->2.5 A di harness 4.57 V (< 4.63 V ambang Pi), 0.4->5 A
-  3.96 V, 5->0.4 A Vmax 6.69 V tanpa fault dengan OVP 6.5 V; batas tes 4.55 / 3.9 / 6.7 V.
-- **`isr=` bukan ukuran beban CPU yang jujur.** Nilainya waktu terburuk dan memuat USB yang
-  menyela (naik 28 -> 31 -> 42 us saat GUI makin banyak mengirim). Firmware sekarang juga
-  melapor `isravg=` (rata-rata ISR, us) dan `miss=` (jumlah tick terlewat sejak boot, selang
-  antar-tick > 1.5 periode). **`miss=` itulah indikator bahaya**: 0 berarti loop kontrol
-  mengejar. GUI memperingatkan hanya bila `miss` > 0 atau `isravg` > 60 % periode.
-- **Tampilan arus keluar memakai INA219** (shunt 10 mohm, resolusi 1 mA), bukan ACS712-20A
-  (noise dan offset ~0.1 A, bergetar terus saat OFF). Tile Monitor dan diagram rangkaian
-  memakai INA bila `ina=1` di PAR; ACS tetap tampil kecil dan tetap dipakai loop kontrol serta
-  proteksi (cepat). Peringatan "ACS di IDLE" baru muncul di atas 0.5 A (dulu 0.2 A).
-  Catatan dari pemilik: Vo terbaca ~0.5 V saat OFF; belum dibandingkan dengan multimeter
-  (kalau multimeter ~0 V, kalibrasi `CAL VOZ`).
-- **Filter spike AWD (belum diflash, belum diuji di board).** OCP_PEAK muncul lagi dengan
-  puncak 2.72 A, rata-rata jendela 0.59 A, duty 3.5 %, Vo 2.98 V (mid-ramp, gain default):
-  satu sampel ACS kena spike, bukan arus nyata. Setelah cabut-colok STM tidak terulang
-  (reset juga mengukur ulang zero dan menghapus fault). Firmware sekarang: AWD pertama
-  diabaikan dan dihitung (`awd=` di PAR), driver dinyalakan lagi; AWD kedua dalam 2 ms
-  = overcurrent nyata -> fault seperti dulu. Filter hanya aktif bila ILIM + 1.5 A < 4 A
-  (di ILIM tinggi spike derau ~2 A tidak mencapai ambang). Harga: respons terhadap
-  hubung singkat nyata tertunda sekitar 1 sampel ADC (~8 us), arus puncak naik ~2 A lebih
-  tinggi dari tanpa filter; tes hubung singkat tetap lolos (iL < 3.2 A di ILIM 1 A).
-  Jika `awd=` di board naik cepat saat idle, derau di PA1 perlu ditangani di hardware
-  (kapasitor RC di PA1 atau jalur ACS_OUT).
-- **Rekaman fault tersimpan otomatis** di `gui/captures/`: `fault_<waktu>.csv` dan
-  `latest_fault.txt` (PAR, TRIP, ringkasan kotak hitam). Agent berikutnya: baca
-  `gui/captures/latest_fault.txt` dulu sebelum meminta pemilik menyalin log.
-  Temuan beban nyata (2026-12-04, pod USB): OCP_PEAK dengan ILIM 5.5 A, rata-rata 3 A, puncak
-  7.3 A; dugaan L1 jenuh (toroid kecil, Isat belum diverifikasi), ILIM disarankan 2.5 A
-  sampai L1 terverifikasi. ESP32-C3 dicabut saat ON -> fault (jenis belum dikirim).
-- **Beban dicabut -> bootstrap habis -> OCP_PEAK (diagnosis dari `gui/captures/`, belum diflash).**
-  Dua rekaman fault identik (ESP32-C3 dicabut saat ON, ILIM 2 A): Vo bump 5.36 V, duty 0 selama
-  puluhan ms, lalu Vo TURUN 5 -> 3.2 V sementara duty naik ke 90 % dan arus ~0 (HO mati), lalu
-  di Vo 3.23 V arus muncul mendadak (duty 90 % + integrator jenuh) dan OCP_PEAK. Hipotesis
-  (belum terbukti, UVLO IR2113 dari ingatan ~8.2-8.6 V): bootstrap hanya terisi saat D1 konduksi;
-  saat duty 0 lama kapasitor habis, VBS maks = Vin - 0.7 - Vo < UVLO sisi atas, HO tidak bisa hidup
-  dan tidak ada denyut yang mengisi ulang, sampai Vo turun ke ~3.2 V (VBS ~ 8.4 V). Perbaikan di
-  firmware: denyut penyegar 3 % tiap 1 ms bila duty 0 (`BOOT_REFRESH_*`). Konfirmasi: cari
-  `acszero`, Vin, dan ulangi cabut beban; bila Vo tidak lagi jatuh, hipotesis benar.
-- **Beban nol tidak teregulasi (ditemukan harness).** `iref` dijepit minimum 0: di beban nol
-  ia = 0, galat arus 0, integrator berhenti dan Vo lari ke Vin (12.3 V). Di board lolos hanya
-  karena offset ACS positif ~0.1 A. Sekarang `iref` boleh negatif sampai -3 A (`IREF_NEG_MAX`)
-  supaya Ii turun dan duty ke 0. Harness: beban 0.5 A dicabut -> Vo maks 7.15 V (bukan
-  12.3 V); preset Pi (OVP 6.5 V) tetap bisa trip OVP_OUT bila beban >0.5 A dicabut total
-  tanpa beban sisa. Semua tes lain tidak berubah.
-- **Pastikan build di board = build terbaru.** Dua percobaan cabut-beban setelah "perbaikan
-  bootstrap" ternyata masih firmware lama: rekaman menunjukkan duty tepat 0.0000 selama 6 ms
-  tanpa denyut penyegar 3 %. Sekarang `ID`/`INF` memuat `build=<tanggal waktu kompilasi>` dan
-  status bar GUI menampilkannya. Sebelum menyimpulkan apa pun dari hasil uji di board,
-  cocokkan build itu dengan waktu kompilasi terakhir. Hipotesis bootstrap belum teruji sama
-  sekali: yang dicoba dua kali itu build lama.
-- **Rekaman kotak hitam TIDAK bisa membuktikan ada/tidaknya denyut penyegar**: perekam mencatat
-  tiap 2 tick (BB_DIV 2) sedangkan denyut tiap N tick; bila N genap, denyut selalu jatuh di
-  tick yang tidak terekam. Jangan menyimpulkan "firmware lama" dari ketiadaannya (kekeliruan
-  sesi 2026-12-04). Cek `build=` di status bar GUI / balasan `ID`.
-- **Denyut penyegar bisa disetel live**: `BREF <us> <persen>` (default 300 us, 3 %, 0 % = mati,
-  `bref=`/`brefd=` di PAR), slider "Refresh us" dan "Refresh %" di panel Gain live. Bila
-  kapasitor bootstrap habis lebih cepat dari interval, denyut terlambat (HO sudah mati dan
-  tidak bisa menyalakan MOSFET untuk mengisi ulang). Coba 100-200 us dan 3-5 % saat cabut beban.
-  Bootstrap hanya terisi saat D1 konduksi (VS ~ 0), jadi rangkaian ini butuh switching terus.
-- **Data hardware bootstrap (dari pemilik, 2026-12-04):** C7 1 uF (VB-VS) paralel C8 100 nF = 1.1 uF;
-  D2 FR107 dari F_VIN ke VB; C4 10 uF + C5 100 nF decoupling VCC driver; C14 decoupling 3V3.
-  Dengan 1.1 uF, drop VBS akibat arus diam IR2113 (maks ~230 uA, dari ingatan) hanya ~1 V per
-  5 ms: **hipotesis "bootstrap habis dalam 5 ms" lemah**. Yang tetap kokoh dari data: pada duty >=
-  0.3 konverter seharusnya menyalurkan ~0.5 W tetapi Vo tetap turun, jadi sisi atas tidak
-  menyalurkan energi (sebab belum diketahui). Kandidat yang belum dikesampingkan: Vin ikut
-  jatuh (kotak hitam tidak merekam Vin; `latest_fault.txt` sekarang memuat 15 baris telemetri
-  terakhir termasuk Vin), atau masalah jalur gerbang/driver.
-- **Slider "Gain live"** (tab Monitor, panel kanan, `GainLab` di `gui/buckgui/tabs.py`): Kp
-  tegangan, Kp arus, Ki arus, CFF. Digeser langsung mengirim `VLOOP`/`ILOOP`/`CFF` (tunda
-  120 ms, semua slider yang berubah ikut terkirim), nilai mengikuti board lewat GET, tombol
-  Default. Warna amber di atas Kp tegangan 2.0, Kp arus 0.9, Ki 1500 (batas harness; gain
-  yang berosilasi di board: 2.0 / 0.7 / 1000, jadi batas aslinya kemungkinan lebih rendah).
-  Untuk menyetel gain di board nyata tanpa identifikasi sistem: geser satu slider, lihat Vo
-  dan "Pemeriksaan otomatis". Gain tidak disimpan di flash (hilang saat reset).
-- **Prioritas tick kontrol: JANGAN diturunkan ke 1.** Dugaan awal: `isr=` 28 us hanya waktu
-  USB/UART (prioritas 1) yang menyela ctrlISR (tick di prioritas 2). Tick dipindah ke 1 supaya
-  tidak disela, hasilnya di board **Vo berosilasi** (sigma 58 mV) walau gain dikembalikan ke
-  default: USB lalu menunda awal tick secara acak, fase jendela ADC terhadap riak PWM 100 kHz
-  bergeser, riak masuk ke pembacaan. Dikembalikan ke 2 (terbukti tenang). Jadi `isr=` di
-  firmware ini batas atas yang memuat waktu USB; 20 kHz tetap dipakai. Mengukur beban CPU
-  murni butuh cara lain (mis. hitung siklus ISR hanya saat USB diam, atau pin GPIO + osiloskop).
-- README, `docs/KONTROL.md` (tabel lama), dan bagian "sesi 2026-12-03 lanjutan" masih
-  memuat angka harness 40 kHz. Yang berlaku untuk firmware sekarang ada di catatan
-  "Tuning 20 kHz" di KONTROL.md.
-- `vo=10.198 V` pada log trip pertama (duty 0) tidak pernah dijelaskan. Jika terulang,
-  bandingkan Vo GUI dengan multimeter sebelum ON dan cek `CAL_VOZ`.
-- Bash di sesi ini tidak punya g++ di PATH: `export PATH=/c/msys64/ucrt64/bin:$PATH`
-  sebelum `python tests/run_tests.py --host`.
+- Python test (`test_raspberry_pi_load_steps`, GUI simulator) also failed on 0.4->5.0 A
+  (Vmin 4.16 V, limit 4.2 V) for the same reason; the other 24 Python tests pass.
+- **Default gains remain 1.0 / 0.8 800 (proven on hardware).** Briefly changed to `VLOOP 2.0`,
+  `ILOOP 0.7 1000` from a PC harness sweep (passed all tests, better nominal numbers), but on the
+  real board Vo oscillated (sigma 58 mV over 3 s) and GUI diagnosis warned. The harness-derived
+  gains were **reverted**. Lesson: the harness has no sensor noise/jitter, so
+  gains higher than what is already proven should only be suggested to try live
+  via `VLOOP`/`ILOOP` (without flashing), never set as defaults before testing on the board.
+  Consequence: 0.4->2.5 A step Vmin in harness is 4.57 V (< 4.63 V Pi threshold), 0.4->5 A
+  is 3.96 V, 5->0.4 A Vmax is 6.69 V without faulting at OVP 6.5 V; test limits are 4.55 / 3.9 / 6.7 V.
+- **`isr=` is not an honest measure of CPU load.** It reports worst-case duration and includes USB
+  interrupts preempting it (rose 28 -> 31 -> 42 us as the GUI sent more data). Firmware now also
+  reports `isravg=` (average ISR, us) and `miss=` (missed ticks since boot, inter-tick
+  interval > 1.5 periods). **`miss=` is the true danger indicator**: 0 means the control loop
+  keeps up. GUI warns only when `miss` > 0 or `isravg` > 60 % of period.
+- **Output current display uses INA219** (10 mohm shunt, 1 mA resolution), not ACS712-20A
+  (noise and ~0.1 A offset, constantly jittering when OFF). Monitor tiles and circuit diagram
+  use INA when `ina=1` in PAR; ACS still appears small and remains used for the control loop and
+  fast protection. "ACS in IDLE" warning now triggers only above 0.5 A (was 0.2 A).
+  Note from owner: Vo reads ~0.5 V when OFF; not yet compared against a multimeter
+  (if multimeter reads ~0 V, calibrate `CAL VOZ`).
+- **AWD spike filter (not yet flashed, not yet tested on board).** OCP_PEAK occurred again with
+  2.72 A peak, 0.59 A window average, 3.5 % duty, 2.98 V Vo (mid-ramp, default gains):
+  one ACS sample caught a spike, not real current. After unplugging/replugging STM it did not recur
+  (reset also re-zeros and clears faults). Firmware now: first AWD
+  is ignored and counted (`awd=` in PAR), driver is re-enabled; a second AWD within 2 ms
+  = real overcurrent -> fault as before. Filter is only active when ILIM + 1.5 A < 4 A
+  (at high ILIM, ~2 A noise spikes do not reach the threshold). Cost: response to a
+  real short circuit is delayed by ~1 ADC sample (~8 us), peak current rises ~2 A
+  higher than without the filter; short-circuit test still passes (iL < 3.2 A at ILIM 1 A).
+  If `awd=` rises quickly on the board while idle, PA1 noise needs to be addressed in hardware
+  (RC capacitor on PA1 or ACS_OUT trace).
+- **Fault captures are saved automatically** in `gui/captures/`: `fault_<timestamp>.csv` and
+  `latest_fault.txt` (PAR, TRIP, blackbox summary). Next agent: read
+  `gui/captures/latest_fault.txt` first before asking the owner to copy logs.
+  Real-load finding (2026-12-04, USB pod): OCP_PEAK with ILIM 5.5 A, 3 A average, 7.3 A
+  peak; suspected L1 saturation (small toroid, Isat not yet verified), ILIM 2.5 A recommended
+  until L1 is verified. ESP32-C3 unplugged while ON -> fault (type not yet sent).
+- **Load unplugged -> bootstrap drained -> OCP_PEAK (diagnosis from `gui/captures/`, not yet flashed).**
+  Two identical fault captures (ESP32-C3 unplugged while ON, ILIM 2 A): Vo bumps to 5.36 V, duty 0 for
+  tens of ms, then Vo DROPS 5 -> 3.2 V while duty ramps to 90 % and current ~0 (HO off), then
+  at Vo 3.23 V current suddenly appears (90 % duty + saturated integrator) and OCP_PEAK. Hypothesis
+  (unproven, IR2113 UVLO from memory ~8.2-8.6 V): bootstrap only charges while D1 conducts;
+  during prolonged 0 duty the capacitor drains, VBS max = Vin - 0.7 - Vo < high-side UVLO, HO cannot turn on
+  and no pulse recharges it until Vo drops to ~3.2 V (VBS ~ 8.4 V). Firmware fix:
+  3 % refresh pulse every 1 ms when duty is 0 (`BOOT_REFRESH_*`). Confirmation: check
+  `acszero`, Vin, and repeat load disconnect; if Vo no longer drops, the hypothesis holds.
+- **No-load unregulated (found by harness).** `iref` was clamped to minimum 0: at no load
+  ia = 0, current error 0, integrator freezes and Vo runs away toward Vin (12.3 V). On the board it passed only
+  because of ~0.1 A positive ACS offset. Now `iref` can go negative down to -3 A (`IREF_NEG_MAX`)
+  so Ii decreases and duty goes to 0. Harness: 0.5 A load unplugged -> Vo max 7.15 V (instead of
+  12.3 V); Pi preset (OVP 6.5 V) can still trip OVP_OUT if a >0.5 A load is fully disconnected
+  with no residual load. All other tests unchanged.
+- **Verify board build = latest build.** Two load-disconnect attempts after the "bootstrap
+  fix" turned out to still be running old firmware: captures showed duty at exactly 0.0000 for 6 ms
+  with no 3 % refresh pulse. Now `ID`/`INF` includes `build=<compile date time>` and the
+  GUI status bar displays it. Before drawing any conclusions from board test results,
+  match that build against the last compile time. The bootstrap hypothesis is completely untested:
+  both attempts ran the old build.
+- **Blackbox captures CANNOT prove presence/absence of refresh pulses**: the recorder logs
+  every 2 ticks (BB_DIV 2) while pulses occur every N ticks; if N is even, the pulse always falls on
+  an unrecorded tick. Do not conclude "old firmware" from its absence (mistake made in
+  session 2026-12-04). Check `build=` in the GUI status bar / `ID` reply.
+- **Refresh pulse can be tuned live**: `BREF <us> <percent>` (default 300 us, 3 %, 0 % = off,
+  `bref=`/`brefd=` in PAR), "Refresh us" and "Refresh %" sliders in the Live Gain panel. If the
+  bootstrap capacitor drains faster than the interval, the pulse arrives too late (HO is already off and
+  cannot turn on the MOSFET to recharge). Try 100-200 us and 3-5 % during load disconnect.
+  Bootstrap only charges when D1 conducts (VS ~ 0), so this circuit needs continuous switching.
+- **Bootstrap hardware data (from owner, 2026-12-04):** C7 1 uF (VB-VS) in parallel with C8 100 nF = 1.1 uF;
+  D2 FR107 from F_VIN to VB; C4 10 uF + C5 100 nF driver VCC decoupling; C14 3V3 decoupling.
+  With 1.1 uF, VBS drop from IR2113 quiescent current (max ~230 uA, from memory) is only ~1 V per
+  5 ms: **the "bootstrap drains in 5 ms" hypothesis is weak**. What remains solid from the data: at duty >=
+  0.3 the converter should deliver ~0.5 W yet Vo keeps dropping, so the high-side is not
+  delivering energy (cause unknown). Candidates not yet ruled out: Vin also
+  sags (blackbox did not record Vin; `latest_fault.txt` now includes the last 15 telemetry lines
+  including Vin), or a gate/driver path issue.
+- **"Live Gain" sliders** (Monitor tab, right panel, `GainLab` in `gui/buckgui/tabs.py`): voltage Kp,
+  current Kp, current Ki, CFF. Dragging sends `VLOOP`/`ILOOP`/`CFF` directly (120 ms
+  debounce, all changed sliders are sent), values track the board via GET, Default
+  button. Amber above voltage Kp 2.0, current Kp 0.9, Ki 1500 (harness limits; gains that
+  oscillated on the board: 2.0 / 0.7 / 1000, so the real limit is likely lower).
+  To tune gains on the real board without system identification: move one slider, watch Vo
+  and "Auto-check". Gains are not saved in flash (lost on reset).
+- **Control tick priority: DO NOT lower to 1.** Initial guess: `isr=` 28 us was only
+  USB/UART (priority 1) preempting ctrlISR (tick at priority 2). Moving tick to 1 so it wouldn't
+  be preempted caused **Vo to oscillate** on the board (sigma 58 mV) even after reverting gains to
+  default: USB then delayed tick start randomly, shifting the ADC window phase relative to 100 kHz PWM
+  ripple, feeding ripple into readings. Reverted to 2 (proven quiet). Thus `isr=` in this
+  firmware is an upper bound including USB time; 20 kHz stays. Measuring pure CPU
+  load requires another method (e.g. cycle-counting the ISR only while USB is idle, or GPIO pin + oscilloscope).
+- README, `docs/KONTROL.md` (old table), and the "Session 2026-12-03 continued" section still
+  contain 40 kHz harness numbers. What applies to current firmware is in the
+  "Tuning 20 kHz" notes in KONTROL.md.
+- `vo=10.198 V` in the first trip log (duty 0) was never explained. If it recurs,
+  compare GUI Vo with a multimeter before ON and check `CAL_VOZ`.
+- Bash in this session lacks g++ in PATH: `export PATH=/c/msys64/ucrt64/bin:$PATH`
+  before `python tests/run_tests.py --host`.
 
-## Sesi 2026-12-03 lanjutan (firmware 1.4: target Raspberry Pi 5 A, GUI)
+## Session 2026-12-03 continued (firmware 1.4: Raspberry Pi 5 A target, GUI)
 
-Semua lolos `python tests/run_tests.py` saat ditulis (40 kHz; lihat sesi 2026-12-04 untuk
-perubahan ke 20 kHz).
+All passed `python tests/run_tests.py` when written (40 kHz; see session 2026-12-04 for the
+change to 20 kHz).
 
-Kenapa: profil beban Raspberry Pi (lonjakan 0.4 -> 2.5 A) di harness menjatuhkan Vo
-firmware 1.3 ke 3.2 V (Pi undervoltage ~4.63 V). Akar masalah: waktu reaksi loop 4 kHz
-yang hampir murni integral. Dengan C1 220 uF terkunci, dV ~ dI x t_reaksi / C.
+Why: the Raspberry Pi load profile (0.4 -> 2.5 A step) in the harness dropped firmware 1.3
+Vo to 3.2 V (Pi undervoltage ~4.63 V). Root cause: 4 kHz loop response time
+that was almost purely integral. With C1 locked at 220 uF, dV ~ dI x t_response / C.
 
-Firmware 1.4 (65.7 KB flash), detail di `docs/KONTROL.md`:
-- **Kaskade average-current-mode 40 kHz** (TIM4), jendela ADC 3 scan (NS 3):
-  `iref = (iL - Kcf C dVo/dt) + Kpv ev` dijepit 0..ILIM, `u = Vo + Kpi (iref - iL) + Ii`.
-  CC otomatis dari jepit iref; hubung singkat sekarang **ditahan di ILIM** (dulu trip).
-  CC_BAND, SELM, USLEW, bumpless, dan integrator tegangan dihapus.
-- Perintah: `VLOOP <kp>` (A/V, default 2.0 sejak 20 kHz), `ILOOP <kp> <ki>` (default 0.7 1000), baru
-  `CFF <k>` (bobot C dVo/dt, default 1). SELM/USLEW dihapus (juga dari whitelist ESP).
-- PAR baru: `cff=`, `isr=` (durasi ISR terlama, us, diukur DWT; periode 25 us).
-- Default FREQ **100 kHz** (CCM di atas 0.35 A). Kotak hitam div 4 = 10 kHz (~100 ms).
-- Flag mode CV/CC punya histeresis 0.5 ms (hanya tampilan).
-- Hasil harness, profil Pi 100 kHz: 0.4->2.5 A Vmin 4.76 V, 2.5->0.4 A Vmax 5.68 V,
-  0.4<->5 A Vmin 4.30 / Vmax 6.31 V, pulih <= 3.4 ms. Sudut toleransi C/ESR/L +-20 %:
-  terburuk 4.00 / 7.04 V tanpa fault.
-- Harness FIL: fase sampel ADC sekarang deterministik (ADC dan TIM1 satu kristal),
-  Vo membawa riak ESR, injeksi spike untuk uji jalur AWD, mode `pi` (sweep gain) dan
-  `trace` (gambar). v1.3 diarsipkan dan dibandingkan di `docs/img/kontrol_v13_vs_v14_pi.png`.
+Firmware 1.4 (65.7 KB flash), details in `docs/KONTROL.md`:
+- **40 kHz cascaded average-current-mode** (TIM4), 3-scan ADC window (NS 3):
+  `iref = (iL - Kcf C dVo/dt) + Kpv ev` clamped 0..ILIM, `u = Vo + Kpi (iref - iL) + Ii`.
+  CC comes automatically from clamping iref; short circuits are now **held at ILIM** (previously tripped).
+  CC_BAND, SELM, USLEW, bumpless transfer, and voltage integrator removed.
+- Commands: `VLOOP <kp>` (A/V, default 2.0 since 20 kHz), `ILOOP <kp> <ki>` (default 0.7 1000), new
+  `CFF <k>` (C dVo/dt weight, default 1). SELM/USLEW removed (also from ESP whitelist).
+- New PAR: `cff=`, `isr=` (max ISR duration, us, measured by DWT; 25 us period).
+- Default FREQ **100 kHz** (CCM above 0.35 A). Blackbox div 4 = 10 kHz (~100 ms).
+- CV/CC mode flag has 0.5 ms hysteresis (display only).
+- Harness results, 100 kHz Pi profile: 0.4->2.5 A Vmin 4.76 V, 2.5->0.4 A Vmax 5.68 V,
+  0.4<->5 A Vmin 4.30 / Vmax 6.31 V, recovery <= 3.4 ms. C/ESR/L +-20 % tolerance corners:
+  worst case 4.00 / 7.04 V without fault.
+- FIL harness: ADC sample phase is now deterministic (ADC and TIM1 share one crystal),
+  Vo carries ESR ripple, spike injection for testing AWD path, `pi` mode (gain sweep) and
+  `trace` (plot). v1.3 archived and compared in `docs/img/kontrol_v13_vs_v14_pi.png`.
 
-Hardware untuk 5 A (`docs/HARDWARE_5A.md`, dari parse PCB + hitungan):
-- **C9 470 uF radial 8 mm berisiko**: riak RMS input 2.5 A di 5 A. C9 bukan L1/C1,
-  boleh ditambah kapasitor input paralel.
-- L1 toroid footprint 16 mm: ukur saturasi. D1 butuh heatsink (~1.3 W), Q2 ~0.6 W.
-- Net VOUT punya trace 0.6 mm dan pour 28 mm2: cek di KiCad apakah dilewati arus beban.
+Hardware for 5 A (`docs/HARDWARE_5A.md`, from PCB parsing + calculations):
+- **C9 470 uF 8 mm radial is at risk**: 2.5 A RMS input ripple at 5 A. C9 is not L1/C1,
+  parallel input capacitors may be added.
+- L1 toroid 16 mm footprint: measure saturation. D1 needs a heatsink (~1.3 W), Q2 ~0.6 W.
+- Net VOUT has a 0.6 mm trace and 28 mm2 pour: check in KiCad whether it carries load current.
 
 GUI:
-- Header: pilihan mode jadi dropdown; status koneksi pakai ikon steker (bukan dot);
-  label koneksi bahasa Inggris (Connect/Disconnect/Connected/...); subjudul brand dihapus.
-- Mode USB hanya menampilkan port STM32 (VID 0x0483) dan baru "Connected" setelah
-  board menjawab `INF,BuckCtl` (atau DAT valid) dalam 3 s; sebelum itu perintah ditahan.
-- Tab Kontrol: gain kaskade + CFF, **Preset Raspberry Pi** (VSET 5.2, ILIM 5.5,
-  OVP 6.5, FREQ 100 kHz). Monitor: tombol rentang 30 s/60 s/5 mnt pindah ke atas
-  grafik, beban sim berbasis arus 0.5/2.5/5 A. Scope: jendela 26 ms/102 ms/512 ms/2 s.
-  Diagnosis memperingatkan bila `isr=` > 60 % periode.
-- Launcher: logo (`gui/assets/buck.ico`), ikon jendela dan taskbar, shortcut Desktop +
-  Start Menu + folder Program via `gui/tools/install_shortcut.py`.
+- Header: mode selector became a dropdown; connection status uses a plug icon (instead of a dot);
+  English connection labels (Connect/Disconnect/Connected/...); brand subtitle removed.
+- USB mode only lists STM32 ports (VID 0x0483) and becomes "Connected" only after
+  the board replies `INF,BuckCtl` (or valid DAT) within 3 s; commands are held before that.
+- Control tab: cascade gains + CFF, **Raspberry Pi Preset** (VSET 5.2, ILIM 5.5,
+  OVP 6.5, FREQ 100 kHz). Monitor: 30 s/60 s/5 min range buttons moved above
+  the plot, current-based sim loads 0.5/2.5/5 A. Scope: 26 ms/102 ms/512 ms/2 s windows.
+  Diagnosis warns if `isr=` > 60 % of period.
+- Launcher: logo (`gui/assets/buck.ico`), window and taskbar icon, Desktop +
+  Start Menu + Program folder shortcuts via `gui/tools/install_shortcut.py`.
 
-## Sesi 2026-12-03 (kontrol 1.3, jembatan ESP, GUI 2.0, uji, dokumen)
+## Session 2026-12-03 (control 1.3, ESP bridge, GUI 2.0, tests, docs)
 
-**Belum ada yang diflash.** Semua di bawah diverifikasi lewat compile, simulasi, dan uji
-otomatis (`python tests/run_tests.py`, semua lolos).
+**Nothing flashed yet.** Everything below verified via compile, simulation, and automated
+tests (`python tests/run_tests.py`, all pass).
 
-Firmware STM 1.3 (65.9 KB flash, 17.7 KB RAM):
-- Framing `<payload>*HH` di port ESP (USART2), USB tetap teks polos. Baris tanpa
-  checksum dibuang (`uerr=`), termasuk log boot ROM ESP32-C3.
-- Perekam 4 kHz 1024 sampel: `CAP ARM/TRIG/DUMP/OFF`, `STEP <V>`, kotak hitam fault
-  aktif sejak boot. Event `EVT,CAP,DONE`.
-- Hukum kontrol diubah setelah uji firmware-in-the-loop menemukan bug 1.2 (detail dan
-  gambar: `docs/KONTROL.md`): gerbang masuk CC (`CC_BAND` 0.1 A), jendela anti-windup
-  u +- `SELM` (perintah baru, default 0.10 V), pembatas laju naik u `USLEW` (perintah
-  baru, default 0.4 V/ms), transfer bumpless saat STEP dari CC, Kpi default 0.05 -> 0.10.
-- Event fault sekarang dipicu tepi (tidak berulang tiap tick).
+STM Firmware 1.3 (65.9 KB flash, 17.7 KB RAM):
+- `<payload>*HH` framing on ESP port (USART2), USB remains plain text. Lines without
+  checksum are discarded (`uerr=`), including ESP32-C3 ROM boot logs.
+- 4 kHz 1024-sample recorder: `CAP ARM/TRIG/DUMP/OFF`, `STEP <V>`, fault blackbox
+  active from boot. Event `EVT,CAP,DONE`.
+- Control law changed after firmware-in-the-loop tests uncovered 1.2 bugs (details and
+  plots: `docs/KONTROL.md`): CC entry gate (`CC_BAND` 0.1 A), u +- `SELM` anti-windup
+  window (new command, default 0.10 V), `USLEW` u rise-rate limiter (new command,
+  default 0.4 V/ms), bumpless transfer on STEP out of CC, default Kpi 0.05 -> 0.10.
+- Fault events are now edge-triggered (do not repeat every tick).
 
 ESP32-C3 (`firmware/esp_bridge`, 1.04 MB, 79 %):
-- "ID" dari pemilik ditafsirkan sebagai **kredensial WiFi**. `config.h` sengaja kosong,
-  jadi ESP membuat **AP terbuka** `BUCK-xxxx`. Isi `WIFI_AP_PASS` sebelum demo di luar
-  meja kerja.
-- Whitelist perintah, antrean 8, satu perintah dalam perjalanan, timeout 800 ms,
-  SSE `/events`, `/cmd?c=`, dashboard web, konsol USB `!stat !mon !wifi`.
-- Catatan PCB: header J3 berbagi net UART dengan ESP. Jangan colok adaptor USB-serial
-  ke J3 bersamaan dengan ESP terpasang.
+- "ID" from owner interpreted as **WiFi credentials**. `config.h` intentionally left blank,
+  so ESP creates an **open AP** `BUCK-xxxx`. Fill in `WIFI_AP_PASS` before demoing outside
+  the workbench.
+- Command whitelist, queue of 8, one command in flight, 800 ms timeout,
+  SSE `/events`, `/cmd?c=`, web dashboard, USB console `!stat !mon !wifi`.
+- PCB note: header J3 shares the UART net with ESP. Do not plug a USB-serial adapter
+  into J3 while ESP is installed.
 
-GUI 2.0 (`gui/buckgui`): ditulis ulang sebagai paket. Mode USB/WiFi/Simulasi, tab
-Monitor/Kontrol/Scope/Kalibrasi/Log, banner fault, heartbeat WDT, profil JSON, rekam
-CSV, ekspor PNG. Simulator plant (CCM + DCM) memakai logika kontrol yang sama dengan
-firmware. Layout dicek lewat screenshot di dua tema (`docs/img/gui_*.png`).
+GUI 2.0 (`gui/buckgui`): rewritten as a package. USB/WiFi/Simulation modes, tabs
+Monitor/Control/Scope/Calibration/Log, fault banner, WDT heartbeat, JSON profiles, CSV
+recording, PNG export. Plant simulator (CCM + DCM) uses the same control logic as
+firmware. Layout checked via screenshots in both themes (`docs/img/gui_*.png`).
 
-Uji (`tests/`): firmware-in-the-loop (fungsi ISR asli diekstrak dari .ino, 9 skenario
-di 40 dan 100 kHz), link STM<->ESP dengan kabel virtual, perekam, dan uji Python
-termasuk konsistensi lintas firmware (batas clamp, whitelist ESP, nama fault, default gain).
+Tests (`tests/`): firmware-in-the-loop (real ISR functions extracted from .ino, 9 scenarios
+at 40 and 100 kHz), STM<->ESP link with virtual wire, recorder, and Python tests
+including cross-firmware consistency (clamp limits, ESP whitelist, fault names, default gains).
 
-## Sesi 2026-12-02 (firmware 1.3 + GUI)
+## Session 2026-12-02 (firmware 1.3 + GUI)
 
-Belum ada yang diuji di hardware. Firmware 1.3 menggantikan 1.2 (1.2 tidak pernah diflash).
+Nothing tested on hardware yet. Firmware 1.3 replaces 1.2 (1.2 was never flashed).
 
-Firmware 1.3 (`buck_ctrl.ino`), compile bersih (62 KB, 11%):
-- **`EVT,TRIP`** dikirim setelah `EVT,FAULT,2,OCP_PEAK`. Isinya
-  `peak=,avg=,lim=,zero=` (count ADC), `ipk=,iavg=,itrip=` (ampere), `vo=,duty=,st=`.
-  `peak`/`avg` = maksimum/rata-rata 16 sampel kanal ACS di buffer DMA saat trip
-  (jendela sekitar 130 us). `ADC1->DR` sengaja tidak dibaca di ISR (risiko overrun DMA).
-  Cara baca: `ipk` tinggi tapi `iavg` dekat nol = satu spike (noise). `iavg` juga
-  tinggi = arus nyata. Juga merekam trip yang terjadi saat IDLE (`st=IDLE`), karena
-  AWD aktif terus.
-- **`CAL VOZ [V]`**: offset PA0 dalam count, `vo = (raw - voOff) * kVo`. Tanpa argumen
-  memakai INA219. Ditolak bila acuan > 2 V (`ERR NEED_V<2`) atau ADC mentok 0
-  (`ERR ADC_CLIP`, kalau begitu lakukan di VSET kecil, misalnya 0.5 V, saat RUN).
-  Urutan: `CAL VOZ` dulu, baru `CAL VO` (gain) di atas 1 V. `PAR` sekarang memuat `vooff=`.
-  Catatan: data lama cocok dengan offset konstan, bukan error gain. ADC terbaca
-  sekitar 35 mV lebih rendah di 0 V (0.005 vs multimeter 0.041) maupun di 5 V
-  (5.003 vs INA219 5.036). Masing-masing cuma satu titik data, dan beda titik ukur
-  GND bisa ikut menyumbang.
+Firmware 1.3 (`buck_ctrl.ino`), clean compile (62 KB, 11%):
+- **`EVT,TRIP`** sent after `EVT,FAULT,2,OCP_PEAK`. Contains
+  `peak=,avg=,lim=,zero=` (ADC counts), `ipk=,iavg=,itrip=` (amperes), `vo=,duty=,st=`.
+  `peak`/`avg` = max/average of 16 ACS channel samples in the DMA buffer at trip
+  (~130 us window). `ADC1->DR` intentionally not read in ISR (DMA overrun risk).
+  How to read: high `ipk` with `iavg` near zero = single spike (noise). High `iavg`
+  as well = real current. Also captures trips occurring during IDLE (`st=IDLE`), since
+  AWD is always active.
+- **`CAL VOZ [V]`**: PA0 offset in counts, `vo = (raw - voOff) * kVo`. Without arguments
+  uses INA219. Rejected if reference > 2 V (`ERR NEED_V<2`) or ADC rails at 0
+  (`ERR ADC_CLIP`, in which case run at a small VSET, e.g. 0.5 V, during RUN).
+  Order: `CAL VOZ` first, then `CAL VO` (gain) above 1 V. `PAR` now includes `vooff=`.
+  Note: old data matches a constant offset, not a gain error. ADC read
+  ~35 mV lower both at 0 V (0.005 vs multimeter 0.041) and at 5 V
+  (5.003 vs INA219 5.036). Each is only a single data point, and GND measurement point
+  differences could also contribute.
 
 GUI:
-- Tab Kontrol: field **FREQ (kHz)** 10 sampai 100, dikirim dalam Hz, lalu otomatis `GET`.
-- Tab Kalibrasi: field `CAL VOZ` dan nilai aktif "Offset Vo (ADC)".
-- `EVT,TRIP` diparse dan diringkas di Pemeriksaan otomatis (tab Monitor) selama fault OCP_PEAK.
-- Teks Gain PI diperbaiki ke 4 kHz. Latar label status Koneksi kini ikut warna kartu
-  (sebelumnya berubah jadi `bg` setelah tema diganti).
-- Layout dicek lewat screenshot dengan data tiruan, tema gelap dan terang.
-- Diketahui (sudah ada sebelumnya): di tinggi jendela minimum, kartu "Balasan terakhir"
-  di tab Kontrol terpotong di bawah. Kotak Pemeriksaan otomatis hanya 2 baris.
+- Control tab: **FREQ (kHz)** field 10 to 100, sent in Hz, then automatic `GET`.
+- Calibration tab: `CAL VOZ` field and active "Offset Vo (ADC)" readout.
+- `EVT,TRIP` parsed and summarized in Auto-check (Monitor tab) during OCP_PEAK fault.
+- PI Gain text updated to 4 kHz. Connection status label background now tracks card color
+  (previously turned into `bg` after switching themes).
+- Layout checked via screenshots with mock data, dark and light themes.
+- Known (pre-existing): at minimum window height, the "Last reply" card
+  in the Control tab is clipped at the bottom. Auto-check box is only 2 lines tall.
 
-## Sesi 2026-12-01
+## Session 2026-12-01
 
 ### GUI (`gui\buck_monitor.py`)
-- Header: wordmark **POWER ELECTRONICS**, kartu Koneksi (ikon USB, status, port,
-  Muat ulang, Sambungkan), kartu Mode demo terpisah, tombol tema ikon matahari/bulan
-  (digambar di Canvas, bisa difokus keyboard).
-- Strip "Converter" di bawah header dengan satu chip "Buck converter". Dibuat supaya
-  tampilan bisa dipakai converter lain (belum ada mekanisme pilih converter).
-- Deteksi port otomatis: port STM (VID 0x0483 / "STMicro") ditaruh paling atas dan
-  terpilih otomatis, scan ulang tiap 2 s di thread terpisah.
-- Buka port di thread (tidak membekukan UI), `write_timeout=0.5`.
-- Tab Kontrol: kartu **Gain PI** (Kp/Ki tegangan -> `VLOOP`, arus -> `ILOOP`), validasi
-  rentang lokal, terisi otomatis dari balasan `PAR`.
-- Redraw grafik/gauge digabung per 150 ms, `_poll` dibatasi 200 baris/tick
-  (akar "Not Responding" sebelumnya).
-- Rentang ILIM 0.1 sampai 6 A, skala gauge arus 0 sampai 6 A.
-- Rapikan: import/variabel mati dibuang, `pyflakes` bersih.
-- Bug lama diperbaiki: `insert` ke Entry state=disabled diabaikan Tk, jadi nilai PAR
-  tidak pernah muncul sebelum connect. Sekarang state ditoggle sementara.
+- Header: **POWER ELECTRONICS** wordmark, Connection card (USB icon, status, port,
+  Refresh, Connect), separate Demo mode card, sun/moon icon theme toggle
+  (drawn on Canvas, keyboard-focusable).
+- "Converter" strip below header with one "Buck converter" chip. Designed so the
+  UI can accommodate other converters (no converter selection mechanism yet).
+- Automatic port detection: STM port (VID 0x0483 / "STMicro") placed at top and
+  auto-selected, rescanned every 2 s in a separate thread.
+- Port opened in a thread (does not freeze UI), `write_timeout=0.5`.
+- Control tab: **PI Gain** card (voltage Kp/Ki -> `VLOOP`, current -> `ILOOP`), local
+  range validation, auto-populated from `PAR` replies.
+- Graph/gauge redraws coalesced every 150 ms, `_poll` capped at 200 lines/tick
+  (root cause of previous "Not Responding").
+- ILIM range 0.1 to 6 A, current gauge scale 0 to 6 A.
+- Cleanup: dead imports/variables removed, `pyflakes` clean.
+- Old bug fixed: `insert` into Entry with state=disabled was ignored by Tk, so PAR values
+  never appeared before connecting. Now state is toggled temporarily.
 
-### Firmware (`firmware\buck_ctrl\buck_ctrl.ino`, versi 1.2)
-- Bug sampling: blok ADC 64 sampel x 3 kanal x 96 siklus @25 MHz = 737 us, lebih lama
-  dari periode ISR 500 us (buffer DMA ditimpa saat dibaca). Patch: `NS` 64 -> 16,
-  `SMPR2` kode 3 (56 siklus), `CTRL_HZ` 2000 -> 4000.
-- Semua timeout proteksi berbasis tick kini diturunkan dari ms (UVLO 10 ms, Vin OVP 2 ms,
-  OVP 1 ms, OCP rata-rata 20 ms, stall 500 ms, precharge 30 ms, bootstrap 10 s) supaya
-  tidak ikut berubah saat `CTRL_HZ` berubah.
-- INA219 untuk shunt R010: `INA_RSHUNT=0.010`, `INA_CUR_LSB=0.001` (cal = 4096, maks ~32 A).
+### Firmware (`firmware\buck_ctrl\buck_ctrl.ino`, version 1.2)
+- Sampling bug: ADC block 64 samples x 3 channels x 96 cycles @25 MHz = 737 us, longer
+  than the 500 us ISR period (DMA buffer overwritten while read). Patch: `NS` 64 -> 16,
+  `SMPR2` code 3 (56 cycles), `CTRL_HZ` 2000 -> 4000.
+- All tick-based protection timeouts are now derived from ms (UVLO 10 ms, Vin OVP 2 ms,
+  OVP 1 ms, average OCP 20 ms, stall 500 ms, precharge 30 ms, bootstrap 10 s) so they
+  do not shift when `CTRL_HZ` changes.
+- INA219 for R010 shunt: `INA_RSHUNT=0.010`, `INA_CUR_LSB=0.001` (cal = 4096, max ~32 A).
 - `ILIM_MAX` 3 -> **6 A**, `ITRIP_ABS` 5 -> **7.5 A** (= ILIM_MAX + AWD_MARGIN 1.5).
-- Compile bersih untuk `STMicroelectronics:stm32:GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen,xserial=generic`
+- Clean compile for `STMicroelectronics:stm32:GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen,xserial=generic`
   (61 KB flash, 11%).
 
-## Status verifikasi
+## Verification status
 
-Terbukti di hardware (board melapor firmware **1.1**):
-- GUI terhubung ke COM STM, telemetri DAT/PAR terbaca.
-- Dengan Vin 12.3 V dan beban 2x1k paralel (500 ohm): status RUN, mode CV, output
-  5.003 V (INA219 5.036 V), duty 5.3%, tanpa fault.
+Proven on hardware (board reported firmware **1.1**):
+- GUI connects to STM COM port, DAT/PAR telemetry reads cleanly.
+- With Vin 12.3 V and 2x1k parallel load (500 ohm): RUN state, CV mode, output
+  5.003 V (INA219 5.036 V), duty 5.3%, no faults.
 
-**Belum** diuji di hardware:
-- Firmware **1.4** (semua isi 1.2/1.3: INA219 R010, ILIM_MAX 6 A, ITRIP 7.5 A, `EVT,TRIP`,
-  `CAL VOZ`, framing ESP, perekam/STEP, ditambah kontrol kaskade 40 kHz) belum diflash.
-- Beban CPU ISR 40 kHz di STM32F411: belum diukur. Lihat `isr=` di PAR setelah flash.
-- Jembatan ESP32-C3 belum pernah diflash. Link UART STM<->ESP baru teruji di simulasi.
-- Arus tinggi (di atas 1 A) apa pun. Kalibrasi `CAL IA` dengan beban nyata.
-- Gain kaskade. Default 1.4: Kpv 1.0 A/V, Kpi 0.8 V/A, Kii 800, CFF 1.0. Semua angka
-  hasil model (CCM + DCM, harness FIL), bukan hasil ukur.
-- Arus 5 A kontinu (lihat `docs/HARDWARE_5A.md`) dan Raspberry Pi nyata.
+**Not yet** tested on hardware:
+- Firmware **1.4** (all 1.2/1.3 features: INA219 R010, ILIM_MAX 6 A, ITRIP 7.5 A, `EVT,TRIP`,
+  `CAL VOZ`, ESP framing, recorder/STEP, plus 40 kHz cascade control) not yet flashed.
+- 40 kHz ISR CPU load on STM32F411: unmeasured. Check `isr=` in PAR after flashing.
+- ESP32-C3 bridge has never been flashed. STM<->ESP UART link only tested in simulation.
+- Any high current (above 1 A). `CAL IA` calibration with real load.
+- Cascade gains. 1.4 defaults: Kpv 1.0 A/V, Kpi 0.8 V/A, Kii 800, CFF 1.0. All numbers
+  are model-derived (CCM + DCM, FIL harness), not measured.
+- Continuous 5 A current (see `docs/HARDWARE_5A.md`) and real Raspberry Pi.
 
-## Masalah terbuka
+## Open issues
 
-1. **OCP_PEAK saat tanpa beban.** Output naik ke 5 V lalu fault OCP_PEAK tepat di puncak.
-   Dengan beban 500 ohm tidak terjadi. Penyebab belum terbukti. Dugaan: mode arus
-   terputus tanpa beban (duty yang dibutuhkan sekitar 1.2% di bawah `DMIN` 2%), atau
-   spike noise di PA1 (trip hanya dengan satu sampel ADC, tanpa filter, buck_ctrl.ino
-   `ADC_IRQHandler`). Firmware 1.3 sudah mengirim `EVT,TRIP` (lihat sesi 2026-12-02).
-   Flash, ulangi kondisi tanpa beban, lalu baca `ipk` lawan `iavg`.
-   Hitungan kasar (belum diukur): pulsa DMIN 2% di 40 kHz (0.5 us) dengan Vin 12 V,
-   Vo 5 V, dan L 47 uH hanya menaikkan arus sekitar 0.07 A per pulsa. Jauh di bawah
-   batas trip sekitar 2.5 A (ILIM 1 A + 1.5), jadi dugaan noise lebih masuk akal.
+1. **OCP_PEAK at no load.** Output rises to 5 V then faults OCP_PEAK right at the peak.
+   Does not occur with a 500 ohm load. Cause unproven. Suspects: discontinuous conduction
+   mode at no load (required duty ~1.2% below `DMIN` 2%), or
+   noise spike on PA1 (trips on a single ADC sample, unfiltered, buck_ctrl.ino
+   `ADC_IRQHandler`). Firmware 1.3 already sends `EVT,TRIP` (see session 2026-12-02).
+   Flash, repeat the no-load case, then compare `ipk` vs `iavg`.
+   Rough calculation (unmeasured): a 2% DMIN pulse at 40 kHz (0.5 us) with Vin 12 V,
+   Vo 5 V, and L 47 uH only increases current by ~0.07 A per pulse. Far below the
+   ~2.5 A trip threshold (ILIM 1 A + 1.5), so noise is the more plausible suspect.
 
-   Opsi yang tersisa karena L/C terkunci (hitungan Vin 12 V, Vout 5 V, L 47 uH,
-   perkiraan nominal, belum diukur):
+   Remaining options since L/C are locked (calculated for Vin 12 V, Vout 5 V, L 47 uH,
+   nominal estimates, unmeasured):
 
-   | Frekuensi PWM | Ripple arus L (p-p) | Beban minimum agar arus kontinu |
+   | PWM Frequency | Inductor current ripple (p-p) | Minimum load for continuous conduction |
    |---|---|---|
-   | 40 kHz (default sekarang, `pwmFreq`) | 1.55 A | 0.78 A |
-   | 100 kHz (batas atas `FREQ`) | 0.62 A | 0.31 A |
-   | 180 kHz (kira-kira XL4015, belum diverifikasi) | 0.35 A | 0.17 A |
+   | 40 kHz (current default, `pwmFreq`) | 1.55 A | 0.78 A |
+   | 100 kHz (`FREQ` upper limit) | 0.62 A | 0.31 A |
+   | 180 kHz (approx. XL4015, unverified) | 0.35 A | 0.17 A |
 
-   Firmware punya `FREQ <Hz>` (hanya saat OFF, rentang 10 sampai 100 kHz). Field GUI
-   sudah ada sejak 2026-12-02. Menaikkan frekuensi menurunkan ripple dan memperkecil
-   zona arus terputus, dengan harga rugi switching STP65NF06 dan D1 naik (cek suhu).
-   Belum diuji di hardware. Rentang 100 kHz dibatasi firmware, 180 kHz butuh
-   mengubah `constrain(..., 10000, 100000)` di handler `FREQ` dan cek timer TIM1.
-   Gain PI hasil model hanya bergantung L dan C, jadi tidak berubah karena `FREQ`.
-2. **Offset ADC dekat 0 V.** Terukur multimeter 0.041 V, GUI 0.005 V. Firmware hanya
-   punya gain (`gVo`), tidak ada offset. `CAL VO` menolak di bawah 1 V.
-   Koreksi dari catatan sebelumnya: **STM32F4 tidak punya kalibrasi ADC hardware**
-   (`ADC_CR2_CAL` hanya ada di seri F1). Saran awal untuk memakainya salah. Perbaikannya
-   harus software. Sudah ada di 1.3 sebagai `CAL VOZ` (belum diuji).
-3. **Offset ACS712 di arus kecil.** Terbaca 0.115 A saat beban cuma 10 mA (1 count ADC
-   sekitar 12 mA). Jalankan `ZERO` (tab Kalibrasi) saat OFF dengan Vin terpasang.
-   `acszero` ikut berubah kalau Vin/5 V berubah, jadi ZERO ulang setelah Vin stabil.
-4. **Batas 6 A belum divalidasi komponen.** Perlu: Isat L1 (toroid 47 uH), Rds(on)/Id/Qg
-   STP65NF06 (dari ingatan 60 V, 60 A, Rds(on) sekitar belasan mohm; verifikasi
-   datasheet), lebar trace jalur daya dan tebal tembaga, rating J1/J4, F1 6 A sama dengan
-   batas kerja.
-5. **Gate drive = Vin.** VCC IR2113 langsung dari F_VIN dan batas Vin OVP firmware 21 V.
-   Vgs maksimum STP65NF06 sekitar +-20 V (verifikasi), jadi di Vin 19-21 V gate drive
-   mendekati batas absolut. Pertimbangkan batas Vin di bawah itu atau zener gate.
-6. Gain PI tidak disimpan (tidak ada EEPROM). Hilang tiap reset, kirim ulang dari GUI.
-7. (selesai 2026-12-03) GUI lama dan `buck_monitor.html` dipindah ke `gui/legacy/`.
-   Dashboard web yang dipakai sekarang ada di ESP (`web_page.h`).
-8. (1.4) Masalah CC 1.3 di beban 6–10 ohm dan dip DCM -> CCM sudah tidak relevan
-   dengan kontrol kaskade. Yang tersisa di 40 kHz: beban ringan (< 0.87 A) DCM,
-   lonjakan beban Pi memburuk (Vmin 3.7 V) dan keluar dari CC overshoot ~0.7 V.
-   Karena itu default FREQ 100 kHz.
-9. Lonjakan penuh 5 A -> 0.4 A memberi Vo sesaat 6.3 V (nominal) sampai 7 V (sudut
-   toleransi) karena iL hanya bisa turun secepat Vo / L. Preset Pi memasang OVP 6.5 V.
-10. Kapasitor input C9 (470 uF radial 8 mm) kemungkinan kelebihan arus riak di 5 A
-    (2.5 A RMS). Lihat `docs/HARDWARE_5A.md`.
+   Firmware supports `FREQ <Hz>` (OFF only, range 10 to 100 kHz). GUI field has
+   existed since 2026-12-02. Raising frequency lowers ripple and shrinks the
+   discontinuous conduction zone, at the cost of higher STP65NF06 and D1 switching losses (check temp).
+   Not yet tested on hardware. 100 kHz range is firmware-capped; 180 kHz requires
+   changing `constrain(..., 10000, 100000)` in the `FREQ` handler and checking TIM1 timer.
+   Model-derived PI gains depend only on L and C, so they do not change with `FREQ`.
+2. **ADC offset near 0 V.** Multimeter measured 0.041 V, GUI 0.005 V. Firmware only
+   has gain (`gVo`), no offset. `CAL VO` rejects below 1 V.
+   Correction from earlier notes: **STM32F4 has no hardware ADC calibration**
+   (`ADC_CR2_CAL` exists only on the F1 series). Earlier suggestion to use it was wrong. The fix
+   must be in software. Included in 1.3 as `CAL VOZ` (untested).
+3. **ACS712 offset at low currents.** Reads 0.115 A at only 10 mA load (1 ADC count
+   is ~12 mA). Run `ZERO` (Calibration tab) while OFF with Vin connected.
+   `acszero` shifts if Vin/5 V changes, so re-run ZERO after Vin stabilizes.
+4. **6 A limit not yet component-validated.** Needed: L1 Isat (47 uH toroid), STP65NF06
+   Rds(on)/Id/Qg (from memory 60 V, 60 A, Rds(on) in the teens of mohm; verify
+   datasheet), power trace width and copper thickness, J1/J4 ratings, F1 6 A equals the
+   operating limit.
+5. **Gate drive = Vin.** IR2113 VCC comes directly from F_VIN and firmware Vin OVP limit is 21 V.
+   STP65NF06 max Vgs is ~+-20 V (verify), so at Vin 19-21 V gate drive
+   approaches the absolute limit. Consider a lower Vin limit or a gate zener.
+6. PI gains are not saved (no EEPROM). Lost on every reset; resend from GUI.
+7. (done 2026-12-03) Old GUI and `buck_monitor.html` moved to `gui/legacy/`.
+   Active web dashboard is now on the ESP (`web_page.h`).
+8. (1.4) The 1.3 CC issue on 6–10 ohm loads and DCM -> CCM dip are no longer relevant
+   with cascade control. What remains at 40 kHz: light loads (< 0.87 A) enter DCM,
+   Pi load steps worsen (Vmin 3.7 V), and exiting CC overshoots ~0.7 V.
+   Hence default FREQ is 100 kHz.
+9. Full 5 A -> 0.4 A step gives transient Vo of 6.3 V (nominal) up to 7 V (tolerance
+   corner) because iL can only slew down at Vo / L. Pi preset sets OVP to 6.5 V.
+10. Input capacitor C9 (470 uF 8 mm radial) likely exceeds ripple current rating at 5 A
+    (2.5 A RMS). See `docs/HARDWARE_5A.md`.
 
-## Aturan operasional yang penting
+## Important operational rules
 
-- Vin harus >= sekitar 11.5 V agar ON diterima (UVLO default 10 V, dan saat PRECHARGE
-  Vin - Vout >= 11 V). PSU 5 V tidak bisa menjalankan konverter. DMAX 0.9.
-- Setelah fault: tekan CLR fault dulu, baru ON. `ERR BUSY` artinya output sudah RUN.
-- Hanya satu program boleh memegang COM (GUI atau Serial Monitor Arduino IDE).
-- Urutan aman: PSU input 12 V (current limit 1 A), CLR, VSET/ILIM/SLEW, baru ON.
+- Vin must be >= ~11.5 V for ON to be accepted (default UVLO 10 V, and during PRECHARGE
+  Vin - Vout >= 11 V). A 5 V PSU cannot run the converter. DMAX 0.9.
+- After a fault: press CLR fault first, then ON. `ERR BUSY` means output is already RUN.
+- Only one program may hold the COM port (GUI or Arduino IDE Serial Monitor).
+- Safe sequence: 12 V input PSU (1 A current limit), CLR, VSET/ILIM/SLEW, then ON.
 
-## Perintah berguna
+## Useful commands
 
 ```
 # compile firmware
-arduino-cli compile --fqbn "STMicroelectronics:stm32:GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen,xserial=generic" <folder sketch>
+arduino-cli compile --fqbn "STMicroelectronics:stm32:GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen,xserial=generic" <sketch folder>
 
 # compile ESP32-C3
 arduino-cli compile --fqbn "esp32:esp32:esp32c3:CDCOnBoot=cdc" firmware\esp_bridge
 
 # GUI
-python gui\buck_monitor.py          # atau shortcut Buck Monitor.lnk; --sim tanpa board
+python gui\buck_monitor.py          # or Buck Monitor.lnk shortcut; --sim without board
 python -m pyflakes gui\buckgui
 
-# uji dan gambar
-python tests\run_tests.py           # --host (butuh g++, msys64 ucrt64) / --py
-python docs\make_figures.py         # gambar v1.2 vs v1.3
+# tests and figures
+python tests\run_tests.py           # --host (needs g++, msys64 ucrt64) / --py
+python docs\make_figures.py         # v1.2 vs v1.3 plots
 ```
 
-Upload: STM32CubeProgrammer (DFU), tahan BOOT0 lalu reset. Protokol serial ada di
-komentar header `buck_ctrl.ino`, dirangkum di `docs/PROTOCOL.md`.
+Upload: STM32CubeProgrammer (DFU), hold BOOT0 then reset. Serial protocol is in the
+`buck_ctrl.ino` header comment, summarized in `docs/PROTOCOL.md`.
 
-## Langkah berikutnya (urutan bring-up)
+## Next steps (bring-up sequence)
 
-1. Flash STM 1.4 tanpa ESP terpasang. Lewat USB: `ID` harus 1.4, `GET` harus memuat
-   `cff=` dan `isr=`, INA219 `ina=1`. **`isr=` harus di bawah 60 % periode kontrol**
-   (sekarang 50 us, jadi di bawah 30 us; 40 kHz gagal dengan 28 us dari 25 us).
-2. Nyalakan Vin 12 V dulu, tanpa ON: `ZERO`. Cek arus ACS dekat 0 A di tab Monitor
-   dan `acszero` mendekati 2000 count (bukan ~1780 seperti saat hanya USB).
-3. PSU 12 V dengan current limit 1 A, beban 10 ohm, VSET 5, ILIM 1, ON (FREQ default
-   100 kHz). Bandingkan Vo dengan multimeter, lalu wizard Kalibrasi (VOZ, VO, VI, IA).
-4. Ulangi kasus tanpa beban (masalah terbuka 1). Bila trip, baca `EVT,TRIP` di Log dan
-   kotak hitam di tab Scope (otomatis di-dump).
-5. Tab Scope: uji step 5 -> 6 -> 5 V dengan beban 10 ohm (jendela 26 ms). Simpan CSV.
-   Bila Vo bergetar: turunkan `CFF` (0.5) atau Kpi (ILOOP 0.5 500). Data untuk laporan.
-6. Uji CC: beban 3 ohm dengan ILIM 1 A, lalu hubung singkat singkat (harus ditahan di
-   1 A, bukan trip).
-7. Menuju 5 A: ikuti `docs/HARDWARE_5A.md` (heatsink D1/Q2, tambah kapasitor input,
-   naik bertahap 1 -> 5 A, catat suhu L1, Q2, D1, C9).
-8. Raspberry Pi: tombol **Preset Raspberry Pi** di tab Kontrol (5.2 V, ILIM 5.5 A,
-   OVP 6.5 V, 100 kHz). Sambungkan Pi saat OFF, lalu ON. Rekam lonjakan saat boot
-   di Scope (Picu manual) dan bandingkan dengan `docs/img/kontrol_v13_vs_v14_pi.png`.
-9. Flash ESP, pasang, cek `!stat` di konsol USB ESP (rx naik, bad tetap 0). Sambungkan
-   ke AP `BUCK-xxxx`, buka `http://192.168.4.1`, lalu coba GUI mode WiFi.
-10. Untuk laporan: data pembanding terhadap XL4015 (datasheet asli) dan hasil ukur board
-    ini (ripple, regulasi beban, lonjakan beban Pi, batas arus CC). Grafik harness di
-    `docs/img/` dapat dipakai sebagai prediksi pembanding hasil ukur.
+1. Flash STM 1.4 without ESP attached. Over USB: `ID` must report 1.4, `GET` must include
+   `cff=` and `isr=`, INA219 `ina=1`. **`isr=` must be under 60 % of the control period**
+   (now 50 us, so under 30 us; 40 kHz failed at 28 us out of 25 us).
+2. Turn on 12 V Vin first, without ON: `ZERO`. Check ACS current near 0 A in the Monitor tab
+   and `acszero` near 2000 counts (not ~1780 as on USB only).
+3. 12 V PSU with 1 A current limit, 10 ohm load, VSET 5, ILIM 1, ON (default FREQ
+   100 kHz). Compare Vo with a multimeter, then run the Calibration wizard (VOZ, VO, VI, IA).
+4. Repeat the no-load case (open issue 1). If it trips, read `EVT,TRIP` in Log and
+   the blackbox in the Scope tab (auto-dumped).
+5. Scope tab: test 5 -> 6 -> 5 V step with 10 ohm load (26 ms window). Save CSV.
+   If Vo rings: lower `CFF` (0.5) or Kpi (ILOOP 0.5 500). Data for report.
+6. CC test: 3 ohm load with ILIM 1 A, then brief short circuit (must be held at
+   1 A, not trip).
+7. Scaling to 5 A: follow `docs/HARDWARE_5A.md` (D1/Q2 heatsinks, add input capacitance,
+   step up 1 -> 5 A gradually, log L1, Q2, D1, C9 temperatures).
+8. Raspberry Pi: **Raspberry Pi Preset** button in Control tab (5.2 V, ILIM 5.5 A,
+   OVP 6.5 V, 100 kHz). Connect Pi while OFF, then ON. Capture boot spike
+   in Scope (Manual trigger) and compare with `docs/img/kontrol_v13_vs_v14_pi.png`.
+9. Flash ESP, mount it, check `!stat` on ESP USB console (rx increments, bad stays 0). Connect
+   to AP `BUCK-xxxx`, open `http://192.168.4.1`, then test GUI WiFi mode.
+10. For the report: comparison data against XL4015 (original datasheet) and measured results from this
+    board (ripple, load regulation, Pi load steps, CC current limit). Harness plots in
+    `docs/img/` can be used as predictions to compare against measured results.

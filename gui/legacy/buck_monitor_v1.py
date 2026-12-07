@@ -40,8 +40,8 @@ STATE_KEY = ["muted", "accent_ink", "ok", "danger"]
 MODE_NAMES = ["CV", "CC"]
 FAULT_NAMES = ["NONE", "OVP_OUT", "OCP_PEAK", "OCP_AVG", "UVLO_IN", "OVP_IN",
                "SENSOR", "SENSE_MISMATCH", "COMM_TIMEOUT", "STALL", "BOOTSTRAP"]
-TABS = [("monitor", "Monitor"), ("kontrol", "Kontrol"),
-        ("kalibrasi", "Kalibrasi"), ("log", "Log")]
+TABS = [("monitor", "Monitor"), ("kontrol", "Control"),
+        ("kalibrasi", "Calibration"), ("log", "Log")]
 
 
 class Gauge(tk.Canvas):
@@ -92,7 +92,7 @@ class Chart(tk.Canvas):
         self.fixed_lo = ymin
         self.fixed_hi = ymax
         self.caption = ""
-        self.empty_text = "Menunggu data..."
+        self.empty_text = "Waiting for data..."
         self.bind("<Configure>", lambda e: self.redraw())
 
     def redraw(self):
@@ -125,7 +125,7 @@ class Chart(tk.Canvas):
             self.create_text(padL, h - 8, anchor="w", fill=c["muted"],
                              font=(FONT, 9), text=f"-{dur:.0f} s")
         self.create_text(padL + pw, h - 8, anchor="e", fill=c["muted"],
-                         font=(FONT, 9), text="sekarang")
+                         font=(FONT, 9), text="now")
 
         def poly(key, color, width, dash=None):
             if len(hist) < 2:
@@ -276,7 +276,7 @@ class BuckMonitor(tk.Tk):
         self.rx_q = queue.Queue()
         self.analysis_key = None
         self.trip = None
-        self.port_text = tk.StringVar(value="Pilih port")
+        self.port_text = tk.StringVar(value="Select port")
         self.status_err = False
 
         self.f_brand = (FONT, 21, "bold")
@@ -435,9 +435,9 @@ class BuckMonitor(tk.Tk):
 
         conn_txt = self.mkframe(conn, "panel")
         conn_txt.pack(side="left", padx=(0, 14))
-        self.mklabel(conn_txt, "Koneksi", fg="muted", bg="panel",
+        self.mklabel(conn_txt, "Connection", fg="muted", bg="panel",
                      font=self.f_sub).pack(anchor="w")
-        self.status = self.mklabel(conn_txt, "Terputus", fg="muted", bg="panel",
+        self.status = self.mklabel(conn_txt, "Disconnected", fg="muted", bg="panel",
                                    font=self.f_body)
         self.status.pack(anchor="w", pady=(1, 0))
 
@@ -452,10 +452,10 @@ class BuckMonitor(tk.Tk):
         self._reg(self.port_btn, "menubutton", "panel")
         self.port_menu = tk.Menu(self, tearoff=0)
 
-        self.btn_refresh = self.mkbutton(conn, "Muat ulang", self.refresh_ports,
+        self.btn_refresh = self.mkbutton(conn, "Refresh", self.refresh_ports,
                                          bg="panel")
         self.btn_refresh.pack(side="left", padx=4)
-        self.btn_connect = self.mkbutton(conn, "Sambungkan", self.toggle_connect,
+        self.btn_connect = self.mkbutton(conn, "Connect", self.toggle_connect,
                                          kind="connect", bg="panel")
         self.btn_connect.pack(side="left", padx=4)
 
@@ -465,7 +465,7 @@ class BuckMonitor(tk.Tk):
         self._reg(demo_card, "card", "panel")
         demo = self.mkframe(demo_card, "panel")
         demo.pack(padx=8, pady=8)
-        self.btn_demo = self.mkbutton(demo, "Mode demo", self.toggle_demo,
+        self.btn_demo = self.mkbutton(demo, "Demo mode", self.toggle_demo,
                                       kind="demo", bg="panel")
         self.btn_demo.pack()
 
@@ -497,7 +497,7 @@ class BuckMonitor(tk.Tk):
         spacer.pack(fill="both", expand=True)
         credit = self.mkframe(nav, "bg")
         credit.pack(fill="x", padx=20, pady=16)
-        self.mklabel(credit, "PBL Elektronika Daya", fg="muted",
+        self.mklabel(credit, "Power Electronics PBL", fg="muted",
                      font=(FONT, 8)).pack(anchor="w")
         self.mklabel(credit, "Serial 115200 8N1", fg="muted",
                      font=(FONT, 8)).pack(anchor="w")
@@ -517,7 +517,7 @@ class BuckMonitor(tk.Tk):
         act.pack(side="right")
         self._cmdbutton(act, "Stop", lambda: self.send("OFF"))
         self._cmdbutton(act, "Start", lambda: self.send("ON"), kind="primary")
-        self.lead(root, "Start mengirim ON, Stop mengirim OFF. Telemetri sekitar 10 Hz, grafik menampilkan 30 detik terakhir.").pack(anchor="w", pady=(4, 0))
+        self.lead(root, "Start sends ON, Stop sends OFF. Telemetry runs at ~10 Hz; charts display the last 30 seconds.").pack(anchor="w", pady=(4, 0))
 
         stage = self.card(root)
         chart_card = self.mkframe(stage, "bg")
@@ -529,16 +529,16 @@ class BuckMonitor(tk.Tk):
                                ymin=0.0, ymax=100.0)
         self.chart_pwm.pack(fill="both", expand=True, pady=(6, 0))
         self.chart_pwm.caption = "PWM, duty %"
-        self.chart_pwm.empty_text = "Menunggu data PWM..."
+        self.chart_pwm.empty_text = "Waiting for PWM data..."
         self.charts.extend([self.chart, self.chart_pwm])
 
         col = self.mkframe(stage, "bg", width=320, height=260)
         col.pack(side="right", fill="y", padx=(20, 0))
         col.pack_propagate(False)
 
-        self.v_vout = self._kv(col, "Keluaran", big=True)
+        self.v_vout = self._kv(col, "Output", big=True)
         self.v_set = self._kv(col, "Setpoint")
-        self.v_state = self._kv(col, "Status")
+        self.v_state = self._kv(col, "State")
         self.v_mode = self._kv(col, "Mode")
         self.v_fault = self._kv(col, "Fault")
         self.v_uptime = self._kv(col, "Uptime")
@@ -546,9 +546,9 @@ class BuckMonitor(tk.Tk):
         cells = self.card(root)
         cells_row = self.mkframe(cells, "bg")
         cells_row.pack(fill="x")
-        specs = [("Vin", "mVin", "V"), ("Arus ACS", "mIacs", "A"),
+        specs = [("Vin", "mVin", "V"), ("ACS current", "mIacs", "A"),
                  ("V INA219", "mVina", "V"), ("I INA219", "mIina", "A"),
-                 ("Daya", "mPout", "W"), ("Duty", "mDuty", "%")]
+                 ("Power", "mPout", "W"), ("Duty", "mDuty", "%")]
         self.readout = {}
         for i, (title, key, unit) in enumerate(specs):
             cell = self.mkframe(cells_row, "bg")
@@ -564,22 +564,22 @@ class BuckMonitor(tk.Tk):
         gauges_card = self.card(root, pady=(16, 0))
         gwrap = self.mkframe(gauges_card, "bg")
         gwrap.pack(fill="x")
-        g1 = Gauge(gwrap, self, "Tegangan keluaran", 13.0, "V", size=100)
+        g1 = Gauge(gwrap, self, "Output voltage", 13.0, "V", size=100)
         g1.pack(side="left", padx=(0, 24))
-        g2 = Gauge(gwrap, self, "Arus ACS", 6.0, "A", size=100)
+        g2 = Gauge(gwrap, self, "ACS current", 6.0, "A", size=100)
         g2.pack(side="left")
         info = self.mkframe(gwrap, "bg")
         info.pack(side="left", fill="both", expand=True, padx=(24, 0))
-        self.mklabel(info, "Busur bertambah panjang saat nilai mendekati batas skala.", fg="muted",
+        self.mklabel(info, "The arc extends as the value approaches full scale.", fg="muted",
                      font=self.f_label).pack(anchor="w")
-        self.mklabel(info, "Skala tegangan 0 sampai 13 V, arus 0 sampai 6 A.", fg="muted",
+        self.mklabel(info, "Voltage scale 0 to 13 V, current 0 to 6 A.", fg="muted",
                      font=self.f_label).pack(anchor="w", pady=(4, 0))
         self.gauges.extend([g1, g2])
 
         ana = self.card(root)
         anahead = self.mkframe(ana, "bg")
         anahead.pack(fill="x")
-        self.mklabel(anahead, "Pemeriksaan otomatis", fg="text",
+        self.mklabel(anahead, "Automated checks", fg="text",
                      font=(FONT, 11, "bold")).pack(side="left")
         self.analysis_text = tk.Text(ana, height=2, relief="flat", bd=0,
                                      font=self.f_body, wrap="word",
@@ -603,8 +603,8 @@ class BuckMonitor(tk.Tk):
 
     def _build_kontrol(self, parent):
         outer, root = self._tab_root(parent)
-        self.h1(root, "Kontrol").pack(anchor="w")
-        self.lead(root, "Perintah dikirim apa adanya ke firmware. Penolakan muncul di log, misalnya ERR SENSOR atau ERR UVLO.").pack(anchor="w", pady=(4, 0))
+        self.h1(root, "Control").pack(anchor="w")
+        self.lead(root, "Commands are sent verbatim to the firmware. Rejections appear in the log, for example ERR SENSOR or ERR UVLO.").pack(anchor="w", pady=(4, 0))
 
         act = self.card(root)
         row = self.mkframe(act, "bg")
@@ -612,51 +612,51 @@ class BuckMonitor(tk.Tk):
         self._cmdbutton(row, "ON", lambda: self.send("ON"), kind="primary")
         self._cmdbutton(row, "OFF", lambda: self.send("OFF"))
         self._cmdbutton(row, "CLR fault", lambda: self.send("CLR"))
-        self.mklabel(row, "Output hanya menyala bila sensor dan Vin valid.", fg="muted",
+        self.mklabel(row, "Output enables only when sensors and Vin are valid.", fg="muted",
                      font=self.f_label).pack(side="left", padx=12)
 
         form = self.card(root)
-        self.mklabel(form, "Setpoint dan limit", fg="text",
+        self.mklabel(form, "Setpoints and limits", fg="text",
                      font=(FONT, 11, "bold")).pack(anchor="w", pady=(0, 8))
         grid = self.mkframe(form, "bg")
         grid.pack(fill="x")
-        self._field(grid, 0, "VSET", "vset", "V", "VSET", "0 sampai 12 V")
-        self._field(grid, 1, "ILIM", "ilim", "A", "ILIM", "0.1 sampai 6 A")
-        self._field(grid, 2, "SLEW", "slew", "V/s", "SLEW", "0.1 sampai 100 V/s")
-        self._field(grid, 3, "FREQ", "freq", "kHz", "FREQ", "10 sampai 100 kHz, hanya saat OFF")
+        self._field(grid, 0, "VSET", "vset", "V", "VSET", "0 to 12 V")
+        self._field(grid, 1, "ILIM", "ilim", "A", "ILIM", "0.1 to 6 A")
+        self._field(grid, 2, "SLEW", "slew", "V/s", "SLEW", "0.1 to 100 V/s")
+        self._field(grid, 3, "FREQ", "freq", "kHz", "FREQ", "10 to 100 kHz, OFF state only")
 
         loop = self.card(root)
-        self.mklabel(loop, "Gain PI", fg="text",
+        self.mklabel(loop, "PI gains", fg="text",
                      font=(FONT, 11, "bold")).pack(anchor="w")
-        self.mklabel(loop, "Loop kontrol 4 kHz (firmware 1.2 ke atas). Kp tanpa satuan, Ki dalam 1/s. Gain hilang saat board reset, kirim ulang setelah nyala.",
+        self.mklabel(loop, "4 kHz control loop (firmware 1.2+). Kp is unitless, Ki is in 1/s. Gains reset on power cycle; resend after reboot.",
                      fg="muted", font=self.f_body).pack(anchor="w", pady=(2, 10))
         self.loop_inp = {}
-        self._loop_row(loop, "Tegangan", "VLOOP",
+        self._loop_row(loop, "Voltage", "VLOOP",
                        [("kpv", "Kp", 0.0, 1.0), ("kiv", "Ki (1/s)", 0.0, 2000.0)])
-        self._loop_row(loop, "Arus", "ILOOP",
+        self._loop_row(loop, "Current", "ILOOP",
                        [("kpi", "Kp", 0.0, 1.0), ("kii", "Ki (1/s)", 0.0, 5000.0)])
         self.msg_loop = self.mklabel(loop, "", fg="muted", font=self.f_body)
         self.msg_loop.pack(anchor="w", pady=(8, 0))
 
         com = self.card(root)
-        self.mklabel(com, "Perintah lain", fg="text",
+        self.mklabel(com, "Other commands", fg="text",
                      font=(FONT, 11, "bold")).pack(anchor="w", pady=(0, 8))
         crow = self.mkframe(com, "bg")
         crow.pack(fill="x")
-        for label, cmd in [("GET parameter", "GET"), ("ID firmware", "ID"),
+        for label, cmd in [("GET parameters", "GET"), ("Firmware ID", "ID"),
                            ("PING", "PING"), ("RESET board", "RESET")]:
             self._cmdbutton(crow, label, lambda c=cmd: self.send(c))
         self.msg_kontrol = self.mklabel(com, "", fg="muted", font=self.f_body)
         self.msg_kontrol.pack(anchor="w", pady=(8, 0))
 
         rep = self.card(root)
-        self.mklabel(rep, "Balasan terakhir", fg="text",
+        self.mklabel(rep, "Last reply", fg="text",
                      font=(FONT, 11, "bold")).pack(anchor="w", pady=(0, 8))
-        self.reply_text = self.mklabel(rep, "Belum ada balasan.", fg="muted",
+        self.reply_text = self.mklabel(rep, "No reply yet.", fg="muted",
                                        font=self.f_mono, wraplength=820,
                                        justify="left")
         self.reply_text.pack(anchor="w")
-        self.mklabel(rep, "Balasan OK atau ERR dari firmware tampil di sini.", fg="muted",
+        self.mklabel(rep, "OK or ERR replies from the firmware appear here.", fg="muted",
                      font=(FONT, 8)).pack(anchor="w", pady=(6, 0))
         return outer
 
@@ -669,7 +669,7 @@ class BuckMonitor(tk.Tk):
         box, e = self.mkfield(row, width=8)
         box.pack(side="left")
         self.inp[key] = e
-        btn = self._cmdbutton(row, "Terapkan", lambda: self.apply_setting(key, cmd))
+        btn = self._cmdbutton(row, "Apply", lambda: self.apply_setting(key, cmd))
         btn.pack_configure(padx=(8, 0))
         self.mklabel(cell, hint, fg="muted", font=(FONT, 8)).pack(anchor="w", pady=(3, 0))
 
@@ -684,7 +684,7 @@ class BuckMonitor(tk.Tk):
             self.loop_inp[key] = e
             self.mklabel(row, label, fg="muted",
                          font=self.f_label).pack(side="left", padx=(0, 16))
-        self._cmdbutton(row, "Terapkan", lambda c=cmd: self.apply_loop(c))
+        self._cmdbutton(row, "Apply", lambda c=cmd: self.apply_loop(c))
         self.mklabel(row, cmd, fg="muted",
                      font=self.f_mono).pack(side="left", padx=(10, 0))
 
@@ -698,46 +698,46 @@ class BuckMonitor(tk.Tk):
             try:
                 val = float(raw)
             except ValueError:
-                self.msg_loop.configure(text="Nilai " + key.upper() + " bukan angka.",
+                self.msg_loop.configure(text=key.upper() + " value is not a number.",
                                         fg=self.c("danger"))
                 return
             lo, hi = limits[key]
             if val < lo or val > hi:
                 self.msg_loop.configure(
-                    text="%s di luar %g sampai %g." % (key.upper(), lo, hi),
+                    text="%s out of range (%g to %g)." % (key.upper(), lo, hi),
                     fg=self.c("danger"))
                 return
             vals.append(val)
         line = "%s %g %g" % (cmd, vals[0], vals[1])
         if self.send(line):
-            self.msg_loop.configure(text="Terkirim: " + line, fg=self.c("muted"))
+            self.msg_loop.configure(text="Sent: " + line, fg=self.c("muted"))
         else:
-            self.msg_loop.configure(text="Belum terhubung. Sambungkan dulu.",
+            self.msg_loop.configure(text="Not connected. Connect first.",
                                     fg=self.c("danger"))
 
     def _build_kalibrasi(self, parent):
         outer, root = self._tab_root(parent)
-        self.h1(root, "Kalibrasi").pack(anchor="w")
-        self.lead(root, "ZERO harus dijalankan saat output OFF dan tidak ada arus. CAL memakai INA219 bila argumen kosong. Urutan tegangan keluar: CAL VOZ dulu (tegangan rendah), baru CAL VO (di atas 1 V).").pack(anchor="w", pady=(4, 0))
+        self.h1(root, "Calibration").pack(anchor="w")
+        self.lead(root, "ZERO must be run with output OFF and zero current. CAL uses the INA219 when no argument is given. Output voltage sequence: run CAL VOZ first (low voltage), then CAL VO (above 1 V).").pack(anchor="w", pady=(4, 0))
 
         zero = self.card(root)
-        self.mklabel(zero, "Offset arus ACS712", fg="text",
+        self.mklabel(zero, "ACS712 current offset", fg="text",
                      font=(FONT, 11, "bold")).pack(anchor="w")
-        self.mklabel(zero, "Pastikan beban tidak menarik arus sebelum menekan ZERO.", fg="muted",
+        self.mklabel(zero, "Ensure the load draws zero current before pressing ZERO.", fg="muted",
                      font=self.f_body).pack(anchor="w", pady=(2, 8))
         self._cmdbutton(zero, "ZERO", lambda: self.send("ZERO"))
 
         cal = self.card(root)
-        self.mklabel(cal, "Kalibrasi gain dan offset", fg="text",
+        self.mklabel(cal, "Gain and offset calibration", fg="text",
                      font=(FONT, 11, "bold")).pack(anchor="w", pady=(0, 8))
         cgrid = self.mkframe(cal, "bg")
         cgrid.pack(fill="x")
         self.cal_fields = {}
         for col, (title, key, unit, cmd, hint) in enumerate([
-            ("CAL VOZ", "calvoz", "V", "CAL VOZ", "Offset, di bawah 2 V"),
-            ("CAL VO", "calvo", "V", "CAL VO", "Kosongkan untuk acuan INA219"),
-            ("CAL VI", "calvi", "V", "CAL VI", "Isi tegangan input terukur"),
-            ("CAL IA", "calia", "A", "CAL IA", "Kosongkan untuk acuan INA219"),
+            ("CAL VOZ", "calvoz", "V", "CAL VOZ", "Offset, below 2 V"),
+            ("CAL VO", "calvo", "V", "CAL VO", "Leave blank for INA219 reference"),
+            ("CAL VI", "calvi", "V", "CAL VI", "Enter measured input voltage"),
+            ("CAL IA", "calia", "A", "CAL IA", "Leave blank for INA219 reference"),
         ]):
             cell = self.mkframe(cgrid, "bg")
             cell.grid(row=0, column=col, sticky="w", padx=(0 if col == 0 else 22, 0))
@@ -748,43 +748,43 @@ class BuckMonitor(tk.Tk):
             box, e = self.mkfield(row, width=8)
             box.pack(side="left")
             self.cal_fields[key] = e
-            btn = self._cmdbutton(row, "Kirim", lambda c=cmd, k=key: self.apply_cal(c, k))
+            btn = self._cmdbutton(row, "Send", lambda c=cmd, k=key: self.apply_cal(c, k))
             btn.pack_configure(padx=(8, 0))
             self.mklabel(cell, hint, fg="muted", font=(FONT, 8)).pack(anchor="w", pady=(3, 0))
         self.msg_kal = self.mklabel(cal, "", fg="muted", font=self.f_body)
         self.msg_kal.pack(anchor="w", pady=(8, 0))
 
         live = self.card(root)
-        self.mklabel(live, "Nilai aktif", fg="text",
+        self.mklabel(live, "Active values", fg="text",
                      font=(FONT, 11, "bold")).pack(anchor="w", pady=(0, 8))
         self.par_view = {}
         prow = self.mkframe(live, "bg")
         prow.pack(fill="x")
         for i, (key, title, fmt) in enumerate([
-                ("acszero", "Offset ACS (ADC)", "%.0f"),
-                ("vooff", "Offset Vo (ADC)", "%.1f"),
-                ("gvo", "Gain tegangan keluar", "%.4f"),
-                ("gvi", "Gain tegangan masuk", "%.4f"),
-                ("gia", "Gain arus", "%.4f")]):
+                ("acszero", "ACS Offset (ADC)", "%.0f"),
+                ("vooff", "Vo Offset (ADC)", "%.1f"),
+                ("gvo", "Output voltage gain", "%.4f"),
+                ("gvi", "Input voltage gain", "%.4f"),
+                ("gia", "Current gain", "%.4f")]):
             cell = self.mkframe(prow, "bg")
             cell.pack(side="left", fill="x", expand=True, padx=(0 if i == 0 else 18, 0))
             self.mklabel(cell, title, fg="muted", font=self.f_label).pack(anchor="w")
             val = self.mklabel(cell, "--", fg="text", font=self.f_num)
             val.pack(anchor="w", pady=(2, 0))
             self.par_view[key] = (val, fmt)
-        self.mklabel(live, "Tekan GET parameter di tab Kontrol untuk memuat nilai dari firmware.",
+        self.mklabel(live, "Press GET parameters on the Control tab to load values from the firmware.",
                      fg="muted", font=(FONT, 8)).pack(anchor="w", pady=(8, 0))
         return outer
 
     def _build_log(self, parent):
         outer, root = self._tab_root(parent)
         self.h1(root, "Log").pack(anchor="w")
-        self.lead(root, "Peristiwa, balasan perintah, dan kesalahan dari firmware.").pack(anchor="w", pady=(4, 0))
+        self.lead(root, "Events, command replies, and errors from the firmware.").pack(anchor="w", pady=(4, 0))
         box = self.card(root)
         box.master.pack_configure(fill="both", expand=True)
         top = self.mkframe(box, "bg")
         top.pack(fill="x")
-        self._cmdbutton(top, "Bersihkan", self.clear_log)
+        self._cmdbutton(top, "Clear", self.clear_log)
         self.log_text = tk.Text(box, height=12, relief="flat", bd=0,
                                 font=self.f_mono, wrap="word",
                                 highlightthickness=1,
@@ -917,12 +917,12 @@ class BuckMonitor(tk.Tk):
     def _style_connect(self):
         b = self.connect_button
         if self.connected:
-            b.configure(text="Putuskan", bg=self.c("panel"), fg=self.c("text"),
+            b.configure(text="Disconnect", bg=self.c("panel"), fg=self.c("text"),
                         activebackground=self.c("btn_active"),
                         activeforeground=self.c("text"),
                         highlightcolor=self.c("accent_ink"))
         else:
-            b.configure(text="Sambungkan", bg=self.c("accent"), fg=self.c("on_accent"),
+            b.configure(text="Connect", bg=self.c("accent"), fg=self.c("on_accent"),
                         activebackground=self.c("primary_active"),
                         activeforeground=self.c("on_accent"),
                         highlightcolor=self.c("on_accent"))
@@ -934,7 +934,7 @@ class BuckMonitor(tk.Tk):
                         activebackground=self.c("btn_active"),
                         activeforeground=self.c("accent_ink"))
         else:
-            b.configure(text="Mode demo", bg=self.c("panel"), fg=self.c("text"),
+            b.configure(text="Demo mode", bg=self.c("panel"), fg=self.c("text"),
                         activebackground=self.c("btn_active"),
                         activeforeground=self.c("text"))
 
@@ -986,8 +986,8 @@ class BuckMonitor(tk.Tk):
             if self.port_text.get() not in devices:
                 self.port_text.set(ports[0].device)
         else:
-            self.port_menu.add_command(label="(tidak ada port)", state="disabled")
-            self.port_text.set("Pilih port")
+            self.port_menu.add_command(label="(no ports)", state="disabled")
+            self.port_text.set("Select port")
         self.port_btn.configure(menu=self.port_menu)
 
     def _watch_ports(self):
@@ -1022,23 +1022,23 @@ class BuckMonitor(tk.Tk):
 
     def connect_serial(self):
         if not HAVE_SERIAL:
-            self.set_status("pyserial tidak terpasang. Jalankan: pip install pyserial", True)
+            self.set_status("pyserial not installed. Run: pip install pyserial", True)
             return
         if self.connecting:
             return
         if self.demo:
             self.stop_demo()
         port = self.port_text.get()
-        if not port or port in ("Pilih port", "(tidak ada port)"):
+        if not port or port in ("Select port", "(no ports)"):
             port = self._auto_port() or ""
             if port:
                 self.port_text.set(port)
         if not port:
-            self.set_status("Pilih port COM dulu.", True)
+            self.set_status("Select a COM port first.", True)
             return
         self.connecting = True
         self.btn_connect.configure(state="disabled")
-        self.set_status("Menyambungkan " + port + "...")
+        self.set_status("Connecting to " + port + "...")
         threading.Thread(target=self._open_port, args=(port,), daemon=True).start()
 
     def _auto_port(self):
@@ -1069,7 +1069,7 @@ class BuckMonitor(tk.Tk):
         self.reader = threading.Thread(target=self._reader, args=(ser,), daemon=True)
         self.reader.start()
         self.set_connected(True)
-        self.set_status("Terhubung: " + port)
+        self.set_status("Connected: " + port)
         self.send("ID")
         self.send("GET")
 
@@ -1077,7 +1077,7 @@ class BuckMonitor(tk.Tk):
         self.connecting = False
         self.btn_connect.configure(state="normal")
         self.ser = None
-        self.set_status("Gagal membuka " + port + ": " + msg + ". Tutup Serial Monitor lain.", True)
+        self.set_status("Failed to open " + port + ": " + msg + ". Close other Serial Monitors.", True)
 
     def disconnect_serial(self):
         self.stop_event.set()
@@ -1090,7 +1090,7 @@ class BuckMonitor(tk.Tk):
         self.connecting = False
         self.btn_connect.configure(state="normal")
         self.set_connected(False)
-        self.set_status("Terputus.")
+        self.set_status("Disconnected.")
 
     def _reader(self, ser):
         buf = b""
@@ -1117,7 +1117,7 @@ class BuckMonitor(tk.Tk):
                 elif kind == "open_err":
                     self._on_port_error(*val)
                 else:
-                    self.set_status("Koneksi terputus: " + val, True)
+                    self.set_status("Connection lost: " + val, True)
                     self.disconnect_serial()
         except queue.Empty:
             pass
@@ -1130,14 +1130,14 @@ class BuckMonitor(tk.Tk):
 
     def send(self, cmd):
         if not self.connected or not self.ser:
-            self.set_status("Belum terhubung.", True)
+            self.set_status("Not connected.", True)
             return False
         try:
             self.ser.write((cmd + "\n").encode("ascii"))
             self.log("> " + cmd, "muted")
             return True
         except Exception as e:
-            self.set_status("Gagal mengirim: " + str(e), True)
+            self.set_status("Send failed: " + str(e), True)
             return False
 
     def toggle_demo(self):
@@ -1156,7 +1156,7 @@ class BuckMonitor(tk.Tk):
         self.last = None
         self.par = {}
         self.set_connected(False)
-        self.set_status("DEMO, data sintetis. Bukan pengukuran plant.")
+        self.set_status("DEMO, synthetic data. Not plant measurements.")
         self._style_demo()
         self.handle_line("PAR,vset=5.00,ilim=1.00,slew=8.00,freq=40000,kpv=0.1000,kiv=120.00,kpi=0.0500,kii=200.00,ovp=12.80,uvlo=10.00,rate=100,wdt=0,gvo=1.0000,vooff=0.0,gvi=1.0000,gia=1.0000,acszero=2068.2,acsdiv=0.667,ina=1")
         self._demo_tick()
@@ -1167,7 +1167,7 @@ class BuckMonitor(tk.Tk):
             self.after_cancel(self.demo_job)
             self.demo_job = None
         self._style_demo()
-        self.set_status("Terputus.")
+        self.set_status("Disconnected.")
         self.reset_view()
 
     def _demo_tick(self):
@@ -1298,7 +1298,7 @@ class BuckMonitor(tk.Tk):
                 v = self.par[key] / 1000.0 if key == "freq" else self.par[key]
                 e.insert(0, "%g" % v)
                 e.configure(state=state)
-        self.log("parameter diperbarui", "ok")
+        self.log("parameters updated", "ok")
         self._refresh_analysis(force=True)
 
     def on_trip(self, line):
@@ -1307,32 +1307,32 @@ class BuckMonitor(tk.Tk):
 
     def _refresh_analysis(self, force=False):
         if not self.last:
-            items = [("muted", "Menunggu telemetri dari perangkat.")]
+            items = [("muted", "Waiting for device telemetry.")]
         else:
             d = self.last
             items = []
             if self.par.get("ina") == 0:
-                items.append(("evt", "INA219 tidak terdeteksi (ina=0). Nilai V dan I dari INA diabaikan."))
+                items.append(("evt", "INA219 not detected (ina=0). INA V and I readings ignored."))
             if d["state"] == 0 and d["ia"] < -0.2:
-                items.append(("evt", f"Arus ACS negatif ({d['ia']:.2f} A) saat IDLE. Cek GND sensor lalu jalankan ZERO."))
+                items.append(("evt", f"Negative ACS current ({d['ia']:.2f} A) while IDLE. Check sensor GND then run ZERO."))
             uvlo = self.par.get("uvlo")
             if isinstance(uvlo, float) and 0.3 < d["vin"] < uvlo:
-                items.append(("evt", f"Vin {d['vin']:.2f} V di bawah UVLO {uvlo:.1f} V. Perintah ON akan ditolak."))
+                items.append(("evt", f"Vin {d['vin']:.2f} V is below UVLO {uvlo:.1f} V. ON command will be rejected."))
             if d["fault"] != 0:
                 name = FAULT_NAMES[d["fault"]] if 0 <= d["fault"] < len(FAULT_NAMES) else d["fault"]
-                items.append(("err", f"Fault aktif: {name} ({d['fault']})."))
+                items.append(("err", f"Active fault: {name} ({d['fault']})."))
                 tr = self.trip
                 if d["fault"] == 2 and tr:
-                    items.append(("evt", "Trip terakhir: sampel puncak {} A, rata-rata 16 sampel {} A, "
-                                         "batas {} A, Vo {} V, duty {}%, saat {}.".format(
+                    items.append(("evt", "Last trip: peak sample {} A, 16-sample average {} A, "
+                                         "limit {} A, Vo {} V, duty {}%, during {}.".format(
                                              tr.get("ipk", "?"), tr.get("iavg", "?"), tr.get("itrip", "?"),
                                              tr.get("vo", "?"), tr.get("duty", "?"), tr.get("st", "?"))))
             if d["state"] == 2 and abs(d["vout"] - d["vset"]) > max(0.3, d["vset"] * 0.1):
-                items.append(("evt", f"Output menyimpang dari setpoint: {d['vout'] - d['vset']:.2f} V."))
+                items.append(("evt", f"Output deviates from setpoint: {d['vout'] - d['vset']:.2f} V."))
             if d["duty"] >= 89.5:
-                items.append(("evt", f"Duty {d['duty']:.1f}% mendekati batas 90%."))
+                items.append(("evt", f"Duty {d['duty']:.1f}% approaching 90% limit."))
             if not items:
-                items.append(("ok", "Tidak ada anomali pada data terakhir."))
+                items.append(("ok", "No anomalies in latest data."))
         key = tuple(items)
         if not force and key == self.analysis_key:
             return
@@ -1363,12 +1363,12 @@ class BuckMonitor(tk.Tk):
             if val < lo or val > hi:
                 ok = False
         if not ok:
-            self.msg_kontrol.configure(text="Nilai tidak valid untuk " + cmd + ".", fg=self.c("danger"))
-            self.set_status("Nilai tidak valid.", True)
+            self.msg_kontrol.configure(text="Invalid value for " + cmd + ".", fg=self.c("danger"))
+            self.set_status("Invalid value.", True)
             return
         arg = "%d" % round(val * 1000) if key == "freq" else "%g" % val
         if self.send(cmd + " " + arg):
-            self.msg_kontrol.configure(text=cmd + " dikirim: " + arg, fg=self.c("muted"))
+            self.msg_kontrol.configure(text=cmd + " sent: " + arg, fg=self.c("muted"))
             if key == "freq":
                 self.send("GET")
 
@@ -1377,7 +1377,7 @@ class BuckMonitor(tk.Tk):
         raw = e.get().strip() if e else ""
         line = cmd if raw == "" else cmd + " " + raw
         if self.send(line):
-            self.msg_kal.configure(text="Perintah terkirim: " + line, fg=self.c("muted"))
+            self.msg_kal.configure(text="Command sent: " + line, fg=self.c("muted"))
 
     def log(self, text, tag):
         t = self.log_text

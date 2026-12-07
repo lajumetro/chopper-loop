@@ -1,137 +1,136 @@
 # Closed-Loop Buck Converter
 
-Buck converter asinkron dengan **L dan C yang sama seperti modul XL4015** (47 uH,
-220 uF). Bedanya, IC kontrolnya diganti mikrokontroler yang menjalankan kontrol
-digital kaskade (loop arus di dalam loop tegangan) pada 20 kHz. Target pemakaian:
-**menyalakan Raspberry Pi 5 V sampai 5 A** dari sumber 12 V. Paket ini juga berisi
-jembatan WiFi dan aplikasi desktop untuk memantau, menyetel, mengkalibrasi, dan
-menguji respons step.
+Asynchronous buck converter built around **the same L and C as the XL4015 module** (47 uH,
+220 uF), replacing the dedicated control IC with a microcontroller running cascaded digital
+control (an inner current loop inside an outer voltage loop) at 20 kHz. Target application:
+**powering a Raspberry Pi at 5 V up to 5 A** from a 12 V supply. This package also includes
+a WiFi bridge and a desktop GUI for monitoring, tuning, calibration, and step-response testing.
 
-![GUI Buck Monitor, tab Monitor](docs/img/gui_monitor.png)
+![Buck Monitor GUI, Monitor tab](docs/img/gui_monitor.png)
 
 | | |
 |---|---|
-| Masukan | 11.5 sampai 21 V (UVLO default 10 V, OVP masuk 21 V untuk VCC IR2113) |
-| Keluaran | 0 sampai 12 V, ILIM 0.1 sampai 6 A, mode CV/CC otomatis |
-| Daya | STP65NF06 high-side (IR2113 + bootstrap), dioda MBR2045CT, L1 47 uH, C1 220 uF |
-| Sensor | ADC STM32 untuk Vin/Vo, ACS712-20A untuk iL, INA219 (shunt 10 mohm) sebagai acuan independen |
-| Kontrol | kaskade average-current-mode 20 kHz (loop tegangan -> referensi arus dijepit ILIM -> loop arus), estimasi arus beban dari C dVo/dt, feed-forward Vo dan Vin; PWM 10 sampai 100 kHz (default 100) |
-| Proteksi | OCP puncak lewat analog watchdog ADC (SD di ISR, latensi sekitar 8 us), OCP rata-rata, OVP keluar/masuk, UVLO, stall, bootstrap, ketidakcocokan sensor, comm watchdog, IWDG |
-| Antarmuka | USB CDC, UART berchecksum ke ESP32-C3, dashboard web + Server-Sent Events |
+| Input | 11.5 to 21 V (default UVLO 10 V, input OVP 21 V for IR2113 VCC) |
+| Output | 0 to 12 V, ILIM 0.1 to 6 A, automatic CV/CC mode |
+| Power stage | STP65NF06 high-side MOSFET (IR2113 + bootstrap), MBR2045CT catch diode, L1 47 uH, C1 220 uF |
+| Sensing | STM32 ADC for Vin/Vo, ACS712-20A for iL, INA219 (10 mohm shunt) as independent reference |
+| Control | 20 kHz cascaded average-current-mode (voltage loop -> current reference clamped to ILIM -> current loop), load-current estimation via C dVo/dt, Vo and Vin feed-forward; PWM 10 to 100 kHz (default 100) |
+| Protection | Peak OCP via ADC analog watchdog (SD asserted in ISR, ~8 us latency), average OCP, output/input OVP, UVLO, stall, bootstrap, sensor mismatch, comm watchdog, IWDG |
+| Interfaces | USB CDC, checksummed UART to ESP32-C3, web dashboard + Server-Sent Events |
 
-> **Status:** firmware 1.4, jembatan ESP, dan GUI 2.0 sudah dikompilasi dan lolos
-> seluruh uji otomatis (simulasi dan firmware-in-the-loop), tetapi **belum diflash
-> ke board**. Hardware terakhir diuji dengan firmware 1.1. Lihat
-> [PROGRESS.md](PROGRESS.md) untuk urutan bring-up.
+> **Status:** firmware 1.4, ESP bridge, and GUI 2.0 compile cleanly and pass all automated
+> tests (simulation and firmware-in-the-loop), but **have not yet been flashed to the board**.
+> Hardware was last tested with firmware 1.1. See [PROGRESS.md](PROGRESS.md) for the bring-up
+> sequence.
 
-## Arsitektur
+## Architecture
 
 ```
-              USB CDC (teks)                      UART 115200, <baris>*HH
+              USB CDC (plain text)                 UART 115200, <line>*HH
    PC  <------------------------------>  STM32F411  <-------------------->  ESP32-C3
  Buck Monitor                           buck_ctrl.ino                      esp_bridge.ino
- (Tkinter)    <----- HTTP /cmd + SSE /events (WiFi) --------------------->  dashboard web
+  (Tkinter)    <----- HTTP /cmd + SSE /events (WiFi) -------------------->  web dashboard
                                             |
-                         TIM1 PWM PA8 -> IR2113 -> Q2 -> L1/C1 -> beban
+                         TIM1 PWM PA8 -> IR2113 -> Q2 -> L1/C1 -> load
                          ADC1 + DMA (Vo, iL, Vin), INA219 (I2C)
 ```
 
-- **STM32 memegang semua kontrol dan proteksi.** ESP hanya meneruskan perintah yang
-  ada di whitelist dan menyiarkan telemetri. Kalau ESP mati atau mengirim sampah,
-  checksum menolaknya dan konverter tetap jalan.
-- Sumber kebenaran protokol: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+- **The STM32 owns all control and protection.** The ESP only forwards whitelisted commands
+  and broadcasts telemetry. Even if the ESP crashes or sends garbage, checksum framing rejects
+  it and the converter keeps running safely.
+- Protocol source of truth: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-## Desain kontrol
+## Control Design
 
-Dengan L dan C terkunci, satu batas fisik menentukan segalanya: saat beban melonjak
-dI, kapasitor 220 uF menanggung selisih arus selama kontroler belum bereaksi
-(dV ~ dI x t_reaksi / C, sekitar 1 V per 100 us untuk 2 A). Raspberry Pi menandai
-undervoltage di bawah ~4.63 V. Firmware 1.3 (PI tegangan, 4 kHz) bereaksi dalam
-~1 ms, jadi lonjakan beban Pi menjatuhkan Vo sampai 3.2 V.
+With L and C locked, one physical limit governs everything: during a load step dI, the 220 uF
+capacitor supplies the current deficit until the controller reacts
+(dV ~ dI x t_react / C, roughly 1 V per 100 us at 2 A). A Raspberry Pi flags undervoltage
+below ~4.63 V. Firmware 1.3 (voltage PI at 4 kHz) reacted in ~1 ms, so a Pi load step
+dropped Vo down to 3.2 V.
 
-Firmware 1.4 memakai **kaskade average-current-mode pada 20 kHz**. Lonjakan beban
-terdeteksi lewat C dVo/dt dalam satu tick (50 us), loop arus langsung menaikkan iL,
-dan batas arus menjadi bagian struktur (referensi arus dijepit ILIM, hubung singkat
-ditahan di CC).
+Firmware 1.4 uses **cascaded average-current-mode control at 20 kHz**. Load steps are detected
+via C dVo/dt within a single tick (50 us), the current loop immediately ramps up iL, and
+current limiting is built directly into the structure (current reference clamped to ILIM;
+short circuits are held safely in CC).
 
-![v1.3 vs v1.4 pada beban Raspberry Pi](docs/img/kontrol_v13_vs_v14_pi.png)
+![v1.3 vs v1.4 on Raspberry Pi load profile](docs/img/kontrol_v13_vs_v14_pi.png)
 
-| Profil Pi (VSET 5.2 V, ILIM 5.5 A) | v1.3 @ 40 kHz | v1.3 @ 100 kHz | **v1.4 @ 100 kHz** |
+| Pi Profile (VSET 5.2 V, ILIM 5.5 A) | v1.3 @ 40 kHz | v1.3 @ 100 kHz | **v1.4 @ 100 kHz** |
 |---|---|---|---|
 | 0.4 -> 2.5 A, Vmin | 3.23 V | 4.58 V | **4.76 V** |
 | 2.5 -> 0.4 A, Vmax | 6.58 V | 6.10 V | **5.68 V** |
-| 0.4 -> 5.0 A | Vmin 2.51 V | trip OCP | **Vmin 4.30 V, tanpa fault** |
-| Waktu pulih (+-0.1 V) | ~25 ms | ~5 ms | **0.6–3.4 ms** |
+| 0.4 -> 5.0 A | Vmin 2.51 V | OCP trip | **Vmin 4.30 V, no fault** |
+| Settling time (+-0.1 V) | ~25 ms | ~5 ms | **0.6–3.4 ms** |
 
-Kurva di atas adalah `ctrlISR()` **asli** kedua versi yang dijalankan di harness
-firmware-in-the-loop, bukan simulasi terpisah. Desain, alasan, uji ketahanan terhadap
-toleransi komponen (C, ESR, L +-20 %), dan batasannya ada di
-[docs/KONTROL.md](docs/KONTROL.md). Kesiapan board untuk 5 A kontinu (kapasitor
-input, induktor, trace, pendinginan) ada di [docs/HARDWARE_5A.md](docs/HARDWARE_5A.md).
+The curves above come from the **actual** `ctrlISR()` implementations of both versions running
+in the firmware-in-the-loop harness, not a separate simplified simulation. Design rationale,
+component-tolerance corner tests (C, ESR, L +-20 %), and remaining limitations are documented
+in [docs/KONTROL.md](docs/KONTROL.md). Board readiness for continuous 5 A operation (input
+capacitor, inductor, PCB traces, cooling) is covered in [docs/HARDWARE_5A.md](docs/HARDWARE_5A.md).
 
 ## GUI (Buck Monitor 2.0)
 
 ```
 pip install pyserial matplotlib
-python gui/buck_monitor.py            # pilih USB / WiFi / Simulasi di header
-python gui/buck_monitor.py --sim      # langsung ke simulator, tanpa board
-python gui/tools/install_shortcut.py  # Windows: shortcut berlogo di Desktop + Start Menu, klik 2x
+python gui/buck_monitor.py            # choose USB / WiFi / Simulation in the header
+python gui/buck_monitor.py --sim      # launch directly into simulator, no board needed
+python gui/tools/install_shortcut.py  # Windows: shortcut with icon on Desktop + Start Menu
 ```
 
-Mode **Simulasi** menjalankan model plant yang sama dengan uji otomatis, jadi
-semua fitur bisa dicoba tanpa hardware, termasuk beban berbasis arus (0.5 / 2.5 / 5 A)
-untuk meniru Raspberry Pi. Mode USB hanya menampilkan port STM32 dan baru
-menganggap tersambung setelah board menjawab sebagai firmware BuckCtl.
+**Simulation** mode runs the same plant model used in automated tests, allowing all features
+to be explored without hardware—including current-based load presets (0.5 / 2.5 / 5 A) that
+emulate a Raspberry Pi. USB mode lists only STM32 ports and waits until the board identifies
+itself as BuckCtl firmware before marking the link connected.
 
-| Tab | Isi |
+| Tab | Contents |
 |---|---|
-| Monitor | 6 kartu KPI, grafik V/I/duty bertaut dengan crosshair, diagram rangkaian beranimasi, pemeriksaan otomatis (diagnosis fault, offset sensor, bootstrap, saturasi duty, ketidakcocokan ADC/INA219), rekam CSV |
-| Kontrol | setpoint, proteksi, gain kaskade, **preset Raspberry Pi** (5.2 V, ILIM 5.5 A, OVP 6.5 V, 100 kHz), profil JSON, terminal dengan riwayat |
-| Scope | uji step dengan perekam 20 kHz di firmware (jendela 26 ms sampai 2 s), metrik otomatis (rise, overshoot, settling, galat tunak, noise), overlay pembanding, ekspor PNG/CSV, kotak hitam fault otomatis |
-| Kalibrasi | wizard 5 langkah berurutan (ZERO, CAL VOZ, CAL VO, CAL VI, CAL IA) dengan syarat yang dicek langsung dari telemetri |
-| Log | riwayat fault, filter pesan, simpan |
+| Monitor | 6 KPI cards, synchronized V/I/duty plots with crosshair, animated circuit diagram, live diagnostics (fault diagnosis, sensor offsets, bootstrap, duty saturation, ADC/INA219 mismatch), CSV recording |
+| Control | setpoints, protection thresholds, cascade gains, **Raspberry Pi preset** (5.2 V, ILIM 5.5 A, OVP 6.5 V, 100 kHz), JSON profiles, command terminal with history |
+| Scope | step testing via the 20 kHz firmware capture buffer (26 ms to 2 s windows), automated step metrics (rise, overshoot, settling, steady-state error, noise), reference overlay, PNG/CSV export, automatic fault blackbox |
+| Calibration | 5-step guided wizard (ZERO, CAL VOZ, CAL VO, CAL VI, CAL IA) with preconditions checked live from telemetry |
+| Log | fault history, message filters, log export |
 
-Tombol **OFF (Esc)** selalu terlihat. Ctrl+1 sampai 5 berpindah tab, F5 membaca
-parameter. Fault aktif memunculkan banner merah dengan tombol CLR. Heartbeat
-otomatis menjaga comm watchdog firmware. Tema gelap/terang tersedia.
+The **OFF (Esc)** emergency stop button is always visible. Ctrl+1 through 5 switch tabs,
+and F5 reads parameters. Active faults display a red banner with a CLR button. An automatic
+heartbeat keeps the firmware comm watchdog satisfied. Dark and light themes are included.
 
-![Scope: step 5 -> 7 V di jendela 26 ms, Kpv 1 default (hijau) vs Kpv 0.3 (biru)](docs/img/gui_scope_compare.png)
+![Scope: 5 -> 7 V step in 26 ms window, default Kpv 1 (green) vs Kpv 0.3 (blue)](docs/img/gui_scope_compare.png)
 
 | | |
 |---|---|
-| ![Kalibrasi](docs/img/gui_kalibrasi.png) | ![Fault OCP_PEAK + diagnosis (PWM 10 kHz sengaja, riak melewati ambang AWD)](docs/img/gui_fault.png) |
-| ![Kontrol](docs/img/gui_kontrol.png) | ![Tema terang](docs/img/gui_monitor_light.png) |
+| ![Calibration](docs/img/gui_kalibrasi.png) | ![Fault OCP_PEAK + diagnosis (10 kHz PWM intentionally set, ripple hits AWD threshold)](docs/img/gui_fault.png) |
+| ![Control](docs/img/gui_kontrol.png) | ![Light theme](docs/img/gui_monitor_light.png) |
 
 ## Hardware
 
-Ringkasan analisis kesiapan arus 5 A ada di [docs/HARDWARE_5A.md](docs/HARDWARE_5A.md).
-File skematik dan sumber proyek KiCad tidak dipublikasikan di repository ini; berikut
-tampilan preview 3D PCB beserta model interaktifnya:
+A detailed readiness analysis for continuous 5 A output is in [docs/HARDWARE_5A.md](docs/HARDWARE_5A.md).
+Schematics and editable KiCad source files are kept private; below are the 3D PCB renders
+and an interactive 3D model:
 
-- **[Model 3D Interaktif (STL)](hardware/buck_converter_3d.stl)** — buka tautan ini di GitHub untuk memutar/zoom model 3D PCB langsung di browser.
+- **[Interactive 3D Model (STL)](hardware/buck_converter_3d.stl)** — open this link on GitHub to rotate and zoom the 3D PCB model directly in your browser.
 
-![Preview 3D PCB Closed-loop Buck Converter (tampak isometrik)](docs/img/hardware_3d_iso.png)
+![3D PCB Preview of Closed-Loop Buck Converter (isometric view)](docs/img/hardware_3d_iso.png)
 
 | | |
 |---|---|
-| ![Tampak atas (komponen THT & modul)](docs/img/hardware_3d_top.png) | ![Tampak bawah (komponen SMD & silkscreen)](docs/img/hardware_3d_bottom.png) |
+| ![Top view (THT components & modules)](docs/img/hardware_3d_top.png) | ![Bottom view (SMD components & silkscreen)](docs/img/hardware_3d_bottom.png) |
 
-## Struktur
+## Structure
 
-> Catatan: Repository publik ini memuat source code GUI (`gui/`), dokumentasi, serta
-> gambar preview dan model 3D PCB. Source code firmware (`firmware/`), skrip uji (`tests/`),
-> dan file skematik/sumber KiCad disimpan secara privat.
+> Note: This public repository includes the desktop GUI source code (`gui/`), documentation,
+> and 3D PCB previews/model. Firmware source code (`firmware/`), test harnesses (`tests/`),
+> and KiCad schematic/source files are kept private.
 
 ```
-gui/buck_monitor.py          titik masuk GUI (jalankan dengan --sim untuk mode simulasi)
-gui/buckgui/                 app, tabs, widgets, transport (USB/WiFi/sim), sim, analysis, report
-gui/assets/, gui/tools/      logo (buck.ico/png) dan skrip pemasang shortcut
-gui/captures/                rekaman sampel fault CSV
-gui/legacy/                  GUI 1.x (arsip)
-docs/KONTROL.md              desain dan analisis loop kontrol kaskade
-docs/HARDWARE_5A.md          analisis kesiapan hardware 5 A
-docs/PROTOCOL.md             spesifikasi protokol serial & WiFi
-docs/img/                    tangkapan layar GUI, kurva kontrol, dan render 3D PCB
-hardware/buck_converter_3d.stl   model 3D PCB interaktif (Binary STL)
-PROGRESS.md                  catatan kerja dan riwayat pengujian hardware
+gui/buck_monitor.py              GUI entry point (run with --sim for simulation mode)
+gui/buckgui/                     app, tabs, widgets, transport (USB/WiFi/sim), sim, analysis, report
+gui/assets/, gui/tools/          icon assets (buck.ico/png) and Windows shortcut installer
+gui/captures/                    sample fault CSV captures
+gui/legacy/                      archived GUI 1.x
+docs/KONTROL.md                  cascaded control loop design and verification
+docs/HARDWARE_5A.md              5 A hardware readiness analysis
+docs/PROTOCOL.md                 serial & WiFi protocol specification
+docs/img/                        GUI screenshots, control plots, and 3D PCB renders
+hardware/buck_converter_3d.stl   interactive 3D PCB model (Binary STL)
+PROGRESS.md                      engineering log and hardware bring-up history
 ```

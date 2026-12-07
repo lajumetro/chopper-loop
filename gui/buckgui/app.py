@@ -1,4 +1,4 @@
-"""Buck Monitor: GUI desktop untuk closed-loop buck STM32F411 (+ ESP32-C3 bridge)."""
+"""Buck Monitor: desktop GUI for STM32F411 closed-loop buck (+ ESP32-C3 bridge)."""
 from __future__ import annotations
 
 import csv
@@ -16,13 +16,13 @@ from .widgets import FONT, ConnIcon, IconButton, StatusDot, UI
 
 APP_NAME = "Buck Monitor"
 APP_VER = "2.0"
-VERIFY_S = 3.0          # detik menunggu jawaban BuckCtl setelah port dibuka
+VERIFY_S = 3.0          # seconds to wait for BuckCtl reply after opening USB port
 GUI_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REC_DIR = os.path.join(GUI_DIR, "recordings")
 SETTINGS = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "BuckMonitor", "settings.json")
 TABS = [("monitor", MonitorTab), ("kontrol", KontrolTab), ("scope", ScopeTab),
         ("kalibrasi", KalibrasiTab), ("log", LogTab)]
-MODES = [("usb", "USB"), ("wifi", "WiFi"), ("sim", "Simulasi")]
+MODES = [("usb", "USB"), ("wifi", "WiFi"), ("sim", "Simulation")]
 
 
 def load_settings():
@@ -36,7 +36,7 @@ def load_settings():
 class App(tk.Tk):
     def __init__(self, start_mode=None):
         super().__init__()
-        self._verify = None                    # pemeriksaan board USB yang sedang berjalan
+        self._verify = None                    # active USB board verification state
         self.settings = load_settings()
         self.title("%s %s" % (APP_NAME, APP_VER))
         self._set_icon()
@@ -48,7 +48,7 @@ class App(tk.Tk):
         self.mode = start_mode or self.settings.get("mode", "sim")
         if self.mode == "usb" and not HAVE_SERIAL:
             self.mode = "sim"
-        self.hist = deque(maxlen=3200)          # ~5 menit pada 10 Hz
+        self.hist = deque(maxlen=3200)          # ~5 min at 10 Hz
         self.last = None
         self.par = {}
         self.trip = None
@@ -75,7 +75,7 @@ class App(tk.Tk):
         if start_mode == "sim" or (start_mode is None and self.mode == "sim"):
             self.after(300, self.connect)
 
-    # ================================================================ tata letak
+    # ================================================================ layout
     def _build(self):
         ui = self.ui
         header = self.header = ui.frame(self)
@@ -115,7 +115,7 @@ class App(tk.Tk):
         self.log_tab = self.tabs["log"]
 
     def _set_icon(self):
-        """Logo di title bar dan taskbar (bukan ikon Python)."""
+        """Window and taskbar icon (instead of default Python icon)."""
         assets = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
         try:
             if os.name == "nt":
@@ -126,7 +126,7 @@ class App(tk.Tk):
                 self._icon = tk.PhotoImage(file=os.path.join(assets, "buck.png"))
                 self.iconphoto(True, self._icon)
         except Exception:
-            pass                                    # ikon hanya kosmetik
+            pass                                    # icon is cosmetic only
 
     def _build_header(self, h):
         ui = self.ui
@@ -152,14 +152,14 @@ class App(tk.Tk):
         ui.label(inner, "Mode", fg="muted", bg="panel", font=ui.f_label).pack(side="left", padx=(2, 8))
         self.mode_var = tk.StringVar(value="")
         self.mode_btn = tk.Menubutton(inner, textvariable=self.mode_var, relief="flat", bd=0, padx=10, pady=5,
-                                      width=9, anchor="w", font=ui.f_body, cursor="hand2", highlightthickness=0)
+                                      width=11, anchor="w", font=ui.f_body, cursor="hand2", highlightthickness=0)
         ui.style(self.mode_btn, lambda w: self._style_mode_menu())
         self.mode_btn.pack(side="left", padx=(0, 8))
         self.ctx = ui.frame(inner, "panel")
         self.ctx.pack(side="left", padx=(0, 8))
         # USB
         self.ctx_usb = ui.frame(self.ctx, "panel")
-        self.port_var = tk.StringVar(value=self.settings.get("port", "Pilih port"))
+        self.port_var = tk.StringVar(value=self.settings.get("port", "Select port"))
         self.port_btn = tk.Menubutton(self.ctx_usb, textvariable=self.port_var, relief="flat", bd=0, padx=10,
                                       pady=5, width=10, anchor="w", font=ui.f_body, cursor="hand2",
                                       highlightthickness=0)
@@ -167,7 +167,7 @@ class App(tk.Tk):
                                                       activebackground=ui.c("btn_active"),
                                                       activeforeground=ui.c("text")))
         self.port_btn.pack(side="left")
-        ui.button(self.ctx_usb, "Pindai", self.refresh_ports, kind="ghost", bg="panel",
+        ui.button(self.ctx_usb, "Scan", self.refresh_ports, kind="ghost", bg="panel",
                   padx=8, pady=5).pack(side="left")
         # WiFi
         self.ctx_wifi = ui.frame(self.ctx, "panel")
@@ -202,7 +202,7 @@ class App(tk.Tk):
         ui.style(nav, lambda w: self._style_nav())
         foot = ui.frame(nav)
         foot.pack(side="bottom", fill="x", padx=20, pady=14)
-        for t in ("Ctrl+1..5  pindah tab", "Esc  matikan output", "F5  baca parameter"):
+        for t in ("Ctrl+1..5  switch tabs", "Esc  output OFF", "F5  read parameters"):
             ui.label(foot, t, fg="muted", font=ui.f_small).pack(anchor="w")
         ui.label(foot, "%s %s" % (APP_NAME, APP_VER), fg="muted", font=ui.f_small).pack(anchor="w", pady=(8, 0))
 
@@ -250,7 +250,7 @@ class App(tk.Tk):
             self.bind_all("<Control-Key-%d>" % (i + 1), lambda _e, k=key: self.select_tab(k))
         self.bind_all("<F5>", lambda _e: self.send("GET"))
 
-    # ================================================================== tema
+    # ================================================================== theme
     def toggle_theme(self):
         self.ui.theme = "light" if self.ui.theme == "dark" else "dark"
         self.ui.apply()
@@ -258,7 +258,7 @@ class App(tk.Tk):
         for t in self.tabs.values():
             t.on_show()
 
-    # ============================================================== koneksi
+    # ============================================================== connection
     @property
     def is_sim(self):
         return isinstance(self.transport, SimTransport) and self.transport.alive
@@ -289,7 +289,7 @@ class App(tk.Tk):
         self.mode_btn.configure(menu=m)
 
     def refresh_ports(self):
-        """Hanya port STM32 (VID 0x0483) yang bisa dipilih. Port lain disebut, tidak bisa diklik."""
+        """Only STM32 ports (VID 0x0483) are selectable. Other ports are listed disabled."""
         ui = self.ui
         ports = list_serial_ports()
         stm = [p for p in ports if p[2]]
@@ -299,16 +299,16 @@ class App(tk.Tk):
         for dev, desc, _ in stm:
             m.add_command(label="%s  %s" % (dev, desc), command=lambda d=dev: self.port_var.set(d))
         if not HAVE_SERIAL:
-            m.add_command(label="(pyserial belum terpasang)", state="disabled")
+            m.add_command(label="(pyserial not installed)", state="disabled")
         elif not stm:
-            m.add_command(label="(STM32 tidak terdeteksi, colok USB board)", state="disabled")
+            m.add_command(label="(No STM32 detected, plug in USB board)", state="disabled")
         if others:
             m.add_separator()
-            m.add_command(label="%d port lain disembunyikan (bukan STM32)" % others, state="disabled")
+            m.add_command(label="%d other ports hidden (not STM32)" % others, state="disabled")
         self.port_btn.configure(menu=m)
         devs = [p[0] for p in stm]
         if self.port_var.get() not in devs:
-            self.port_var.set(devs[0] if devs else "Pilih port")
+            self.port_var.set(devs[0] if devs else "Select port")
 
     def toggle_connect(self):
         if self.transport and self.transport.alive:
@@ -322,7 +322,7 @@ class App(tk.Tk):
         try:
             if self.mode == "usb":
                 port = self.port_var.get()
-                if not port or port == "Pilih port":
+                if not port or port in ("Select port", "Pilih port"):
                     self.set_status("Select a port first", "danger")
                     return
                 t = SerialTransport(on_line, on_status, port)
@@ -346,7 +346,7 @@ class App(tk.Tk):
         for tab in self.tabs.values():
             tab.on_transport()
         if isinstance(t, SerialTransport):
-            # Port terbuka belum berarti board kita: tunggu jawaban BuckCtl dulu.
+            # Open port doesn't guarantee it's our board: wait for BuckCtl reply first.
             self._verify = {"port": t.port, "until": time.time() + VERIFY_S, "next": 0.0}
             self.set_status("Checking %s..." % t.port, "accent_ink")
             self.after(150, self._verify_tick)
@@ -362,7 +362,7 @@ class App(tk.Tk):
             self.disconnect()
             msg = "%s is not a BuckCtl board" % v["port"]
             self.set_status(msg, "danger")
-            self.notify("%s terbuka tetapi tidak menjawab ID sebagai firmware BuckCtl, koneksi ditutup." % v["port"],
+            self.notify("%s opened but did not answer ID as BuckCtl firmware; connection closed." % v["port"],
                         "danger")
             self.log_tab.add(msg, "err", "err")
             return
@@ -400,18 +400,18 @@ class App(tk.Tk):
         self.ui.set_role(self.status, role, text[:40])
         self.mark.set({"muted": "muted", "danger": "danger", "ok": "ok"}.get(role, "accent_ink"))
 
-    # ============================================================ kirim
+    # ============================================================ send
     def send(self, line, quiet=False):
         t = self.transport
         if t is None or not t.alive:
             self.notify("Not connected. Choose a mode, then Connect.", "danger")
             return False
-        if self._verify is not None:            # jangan kirim ON dsb. ke perangkat yang belum dikenali
+        if self._verify is not None:            # don't send ON etc. to unverified device
             self.notify("Wait, checking the board.", "accent_ink")
             return False
         err = t.send(line)
         if err:
-            self.notify("Gagal kirim: " + err, "danger")
+            self.notify("Send failed: " + err, "danger")
             return False
         if not quiet:
             self.log_tab.add("> " + line, "tx", "tx")
@@ -425,12 +425,12 @@ class App(tk.Tk):
     def emergency_off(self):
         if self.transport and self.transport.alive:
             self.send("OFF")
-            self.notify("OFF dikirim.", "accent_ink")
+            self.notify("OFF sent.", "accent_ink")
 
     def notify(self, text, role="muted"):
         self.ui.set_role(self.sb["msg"], role, text)
 
-    # ============================================================ terima
+    # ============================================================ receive
     def _poll(self):
         n = 0
         try:
@@ -451,11 +451,11 @@ class App(tk.Tk):
     def handle_line(self, line):
         self.rx_count += 1
         if self._verify is not None:
-            # Bukti board kita: balasan ID, atau baris telemetri DAT yang valid (firmware lama).
+            # Proof it's our board: ID reply, or valid DAT telemetry (legacy firmware).
             if line.startswith("INF,BuckCtl,") or (line.startswith("DAT,") and parse_dat(line) is not None):
                 self._verified()
             else:
-                return                              # data dari perangkat tak dikenal tidak diproses
+                return                              # ignore data from unrecognized device
         if line.startswith("DAT,"):
             d = parse_dat(line)
             if d is not None:
@@ -490,22 +490,22 @@ class App(tk.Tk):
             if not line.startswith("OK CAP DUMP"):
                 self.log_tab.add(line, "ok", "reply")
         elif line.startswith("PAR,"):
-            self.log_tab.add("parameter diperbarui", "muted", "reply")
+            self.log_tab.add("parameters updated", "muted", "reply")
         else:
             self.log_tab.add(line, "muted", "evt")
         for t in self.tabs.values():
             t.on_line(line)
 
     def on_dat(self, d):
-        if self.hist and d.t < self.hist[-1].t - 1000:          # board reset: waktu mundur
+        if self.hist and d.t < self.hist[-1].t - 1000:          # board reset: timestamp jumped back
             self.hist.clear()
-            self.log_tab.add("Waktu firmware mundur: board reset?", "warn", "evt")
+            self.log_tab.add("Firmware clock jumped back: board reset?", "warn", "evt")
         self.hist.append(d)
         self.last = d
         self._last_dat_t = time.time()
         if d.fault and not self._prev_fault:
             tr = self.trip if d.fault_name == "OCP_PEAK" and self.trip else None
-            detail = ("puncak %s A / batas %s A, Vo %s V" % (tr.get("ipk"), tr.get("itrip"), tr.get("vo"))
+            detail = ("peak %s A / limit %s A, Vo %s V" % (tr.get("ipk"), tr.get("itrip"), tr.get("vo"))
                       if tr else FAULT_HINTS.get(d.fault_name, ""))
             self.log_tab.add_fault(d.fault_name, detail)
             self.badge("log", "danger")
@@ -523,7 +523,7 @@ class App(tk.Tk):
         for t in self.tabs.values():
             t.on_dat(d)
 
-    # ========================================================= periodik
+    # ========================================================= periodic
     def _slow_tick(self):
         now = time.time()
         dt = now - self._rate_t
@@ -533,7 +533,7 @@ class App(tk.Tk):
         t = self.transport
         alive = t is not None and t.alive
         sb = self.sb
-        sb["link"].configure(text=t.label if alive else "Tidak terhubung")
+        sb["link"].configure(text=t.label if alive else "Disconnected")
         sb["fw"].configure(text=("Firmware %s%s" % (self.fw, " · " + self.fw_build if getattr(self, "fw_build", "") else ""))
                            if self.fw else "Firmware --")
         if self.last is not None:
@@ -541,30 +541,30 @@ class App(tk.Tk):
             sb["uptime"].configure(text="Uptime %02d:%02d:%02d" % (s // 3600, (s % 3600) // 60, s % 60))
         stale = alive and self._last_dat_t and now - self._last_dat_t > 2.0
         self.ui.set_role(sb["rate"], "danger" if stale else "muted",
-                         "Telemetri terhenti %.0f s" % (now - self._last_dat_t) if stale
-                         else "%.0f baris/s" % self.rx_rate)
+                         "Telemetry stalled %.0f s" % (now - self._last_dat_t) if stale
+                         else "%.0f lines/s" % self.rx_rate)
         if isinstance(t, WifiTransport) and self.link:
             sb["link"].configure(text="%s  ·  RSSI %s dBm  ·  STM %s" % (
                 t.label, self.link.get("rssi", "?"), "online" if self.link.get("online") == 1.0 else "OFFLINE"))
         self.ui.set_role(sb["rec"], "danger" if self.recording else "muted",
-                         ("REKAM %d baris" % self.rec_rows) if self.recording else "")
-        # heartbeat: firmware WDT mematikan output bila tidak ada perintah selama `wdt` ms
+                         ("REC %d rows" % self.rec_rows) if self.recording else "")
+        # heartbeat: firmware WDT turns off output if no command arrives for `wdt` ms
         wdt = self.par.get("wdt")
         if alive and isinstance(wdt, float) and wdt > 0 and now - self._heartbeat_t > wdt / 3000.0:
             self.send("PING", quiet=True)
         self.after(1000, self._slow_tick)
 
-    # =========================================================== rekam CSV
+    # =========================================================== record CSV
     def toggle_record(self):
         if self.recording:
             fh, _w, path = self.recording
             fh.close()
             self.recording = None
-            self.notify("Rekaman disimpan: %s (%d baris)" % (os.path.basename(path), self.rec_rows), "ok")
+            self.notify("Recording saved: %s (%d rows)" % (os.path.basename(path), self.rec_rows), "ok")
             self.tabs["monitor"].on_record(False)
             return
         os.makedirs(REC_DIR, exist_ok=True)
-        path = os.path.join(REC_DIR, "telemetri_%s.csv" % time.strftime("%Y%m%d_%H%M%S"))
+        path = os.path.join(REC_DIR, "telemetry_%s.csv" % time.strftime("%Y%m%d_%H%M%S"))
         fh = open(path, "w", newline="", encoding="utf-8")
         w = csv.writer(fh)
         w.writerow(["t_host", "t_ms", "state", "mode", "fault", "vset", "ilim", "vin", "vout",
@@ -572,9 +572,9 @@ class App(tk.Tk):
         self.recording = (fh, w, path)
         self.rec_rows = 0
         self.tabs["monitor"].on_record(True)
-        self.notify("Merekam ke " + os.path.relpath(path, GUI_DIR), "danger")
+        self.notify("Recording to " + os.path.relpath(path, GUI_DIR), "danger")
 
-    # ============================================================== tutup
+    # ============================================================== close
     def on_close(self):
         if self.recording:
             self.toggle_record()
