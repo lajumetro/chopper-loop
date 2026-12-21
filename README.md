@@ -16,12 +16,13 @@ a WiFi bridge and a desktop GUI for monitoring, tuning, calibration, and step-re
 | Sensing | STM32 ADC for Vin/Vo, ACS712-20A for iL, INA219 (10 mohm shunt) as independent reference |
 | Control | 20 kHz cascaded average-current-mode (voltage loop -> current reference clamped to ILIM -> current loop), load-current estimation via C dVo/dt, Vo and Vin feed-forward; PWM 10 to 100 kHz (default 100) |
 | Protection | Peak OCP via ADC analog watchdog (SD asserted in ISR, ~8 us latency), average OCP, output/input OVP, UVLO, stall, bootstrap, sensor mismatch, comm watchdog, IWDG |
-| Interfaces | USB CDC, checksummed UART to ESP32-C3, web dashboard + Server-Sent Events |
+| Interfaces | USB CDC, checksummed UART to ESP32-C3, web dashboard + Server-Sent Events, MQTT over TLS |
 
 > **Status:** firmware 1.4, ESP bridge, and GUI 2.0 compile cleanly and pass all automated
 > tests (simulation and firmware-in-the-loop), but **have not yet been flashed to the board**.
-> Hardware was last tested with firmware 1.1. See [PROGRESS.md](PROGRESS.md) for the bring-up
-> sequence.
+> Hardware was last tested with firmware 1.1. MQTT support was added to the ESP bridge on
+> 2026-12-20 and runs on hardware over a campus WiFi access point (2026-12-21). See [PROGRESS.md](PROGRESS.md) for the
+> bring-up sequence and [docs/MQTT.md](docs/MQTT.md) for EMQX Cloud setup.
 
 ## Architecture
 
@@ -129,7 +130,8 @@ gui/captures/                    sample fault CSV captures
 gui/legacy/                      archived GUI 1.x
 docs/KONTROL.md                  cascaded control loop design and verification
 docs/HARDWARE_5A.md              5 A hardware readiness analysis
-docs/PROTOCOL.md                 serial & WiFi protocol specification
+docs/PROTOCOL.md                 serial, WiFi, and MQTT protocol specification
+docs/MQTT.md                     EMQX Cloud setup, topics, ACLs, and hardware test
 docs/img/                        GUI screenshots, control plots, and 3D PCB renders
 hardware/buck_converter_3d.stl   interactive 3D PCB model (Binary STL)
 PROGRESS.md                      engineering log and hardware bring-up history

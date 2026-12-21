@@ -154,3 +154,40 @@ into `ERR ESP_<reason>` lines so they are handled identically to firmware reject
 
 ESP USB console (115200): STM32 commands are forwarded verbatim, plus `!stat`, `!mon`,
 `!wifi`, and `!help`.
+
+## MQTT Bridge (ESP32-C3)
+
+MQTT is an additional ESP-side transport. It does not change the STM32 UART
+protocol. Commands received from MQTT enter the same queue as web and USB
+commands, so checksum framing, one-command-in-flight behavior, `OFF` priority,
+latest-value coalescing, and the 800 ms reply timeout remain unchanged.
+
+The prepared broker is EMQX Cloud Serverless over TLS port 8883 with spend limit
+0. Setup, ACLs, payload examples, and hardware test steps are in
+[MQTT.md](MQTT.md).
+
+| Topic | Direction | QoS | Retained |
+|---|---|---:|---|
+| `buck/buck01/telemetry` | ESP to client | 0 | No |
+| `buck/buck01/status` | ESP to client | 0 | Yes |
+| `buck/buck01/event` | ESP to client | 0 | No |
+| `buck/buck01/params` | ESP to client | 0 | Yes |
+| `buck/buck01/cmd` | Client to ESP | 1 | No |
+| `buck/buck01/ack` | ESP to client | 0 | No |
+| `buck/buck01/availability` | ESP to client | 1 | Yes |
+
+Command envelope:
+
+```json
+{"id":"mqttx-0001","cmd":"VSET 5.2"}
+```
+
+Ack envelope:
+
+```json
+{"id":"mqttx-0001","cmd":"VSET 5.2","result":"ok","reply":"OK VSET 5.200"}
+```
+
+MQTT command whitelist: `ON`, `OFF`, `CLR`, `VSET`, `ILIM`, `SLEW`, `GET`, and
+`PING`. Retained commands are rejected. Telemetry is compact JSON at 2 Hz
+(`MQTT_TELEMETRY_MS`) to keep the EMQX free traffic quota low.

@@ -1,7 +1,70 @@
 # Progress: Power Electronics (closed-loop buck, STM32F411)
 
-Last updated: 2026-12-04. Handover notes for the next agent.
+Last updated: 2026-12-21. Handover notes for the next agent.
 Clearly mark what is already proven on hardware and what is only an estimate.
+
+## HANDOVER 2026-12-21, session 4 (read this first)
+
+**MQTT bridge + web dashboard: working on hardware**
+- ESP32-C3 publishes to EMQX Cloud Serverless (TLS 8883); web dashboard at buck-monitor-web.vercel.app
+  (separate repo `buck-monitor-web`, sign-in screen, light theme default). Details: docs/MQTT.md.
+- Root cause of "ESP offline / telemetry lost": the radio link ESP <-> laptop Windows hotspot dropped large
+  frames (ping loss 2% @32 B, 20% @512 B, 95% @1000 B, 100% @1400 B). Moving the ESP to the campus
+  UGM-IoT access point (WPA2/3-Personal, 2.4 GHz) fixed it immediately. Avoid the laptop hotspot.
+- A Cloudflare WARP / MTU theory was tested and disproved (stalls persisted with WARP off; a 60 s MQTT-TLS
+  soak test on 8883 from the laptop was clean). `WIFI_STA_MTU 1280` in config.h came from that theory; harmless.
+- Firmware fixes in esp_bridge (local only, firmware/ is git-ignored):
+  - loop() read `now` before linkRead(), so `now - lastRx` underflowed, STM32 flapped offline/online and a
+    GET->PAR->GET storm (~28/s) flooded UART and MQTT. Fixed.
+  - Publishing moved to a dedicated task fed by a queue (loop never blocks on TLS); telemetry 2 Hz;
+    status publish rate-limited; HTTP served while MQTT is online; no GET on every reconnect.
+  - Diagnostics without USB: `http://<esp-ip>/mqtt` (connect/disconnect counts, session length, publish
+    latency, TLS/socket/CONNACK errors, WiFi drops + reason, heap, uptime, reset reason). Same via `!mqtt`.
+  - Status LED (SuperMini GPIO8): fast blink = joining WiFi, slow blink = WiFi up / MQTT down, solid = online.
+- Host test `test_link` had been broken since MQTT was added (extract.py grabbed the `finish` prototype,
+  MQTT stubs missing). Fixed; all tests pass.
+- Still open: OCP_PEAK on Start with a pod at ILIM 1 A (set ILIM 2.5-3 first); ILIM is not stored across
+  power cycles.
+
+## HANDOVER 2026-12-08, session 3 (read this first)
+
+**Status at end of session 2e/3**
+- Proven on hardware: start-up; charging a phone/pod at up to 2 A stable; WiFi AP SMARTBUCK (TX power 8.5 dBm);
+  web commands reach the STM32. The earlier "no reply from STM32 (timeout)" was a hardware/connection fault, fixed.
+- Raspberry Pi 5 as load: reaches the desktop, dies when opening Firefox. No STM32 fault, GUI current max ~1 A.
+  Tried ILIM 5.5, VSET 5.2, Longwei / 12V 2A adapter / 12V 30A PSU: same. Cause NOT proven. Leading hypothesis:
+  momentary undervoltage at the Pi pins during fast load steps (loop transient and/or USB-C cable drop), invisible
+  in 100 ms telemetry. Pi 5 officially needs USB-C PD 5V 5A. Owner stopped here; treat as a known limitation.
+  If resumed: on the Pi `watch -n 0.2 vcgencmd pmic_read_adc EXT5V_V` vs GUI Vo, `dmesg -w` for
+  "Undervoltage detected", `CAP ARM 200 1000` then `CAP TRIG` right after the Pi dies, try a short thick
+  cable or GPIO 5V pins, resistor test (2 ohm >= 25 W -> ~2.5 A) to prove steady current.
+- ILIM/VSET are not stored: every power cycle returns ILIM to 1 A (repeatedly confused the owner). Candidate:
+  `SAVE` command to flash, or default ILIM 3.
+- Not yet verified on hardware: 2d/2e AWD spike filter at ILIM 3, INA219 recovery + `ina_ok`, ESP queue
+  coalescing / OFF-first, PAR `urx=`.
+
+**Repository (2026-12-07/08)**
+- Project moved to `PBL-Hardware\Code\v.1 aman\` (old `Electronics Design\REVISI_1\Program\` is empty; delete).
+  GUI shortcuts (project + Desktop) point to the new folder. Claude memory copied to the new project folder.
+- KiCad copied to `hardware/kicad/buck_converter.*` (renamed, internal sheetfile/project refs updated, NOT yet
+  opened in KiCad to confirm), old designs in `hardware/archive/`, PDFs in `hardware/`.
+- WiFi password moved to `firmware/esp_bridge/secrets.h` (git-ignored, `secrets.example.h` as template);
+  `config.h` uses `__has_include`. ESP build identical size 1,037,795 B. All tests pass in the new folder.
+- Owner later edited `.gitignore` to keep firmware/, tests/, hardware/kicad etc. private (local only) and
+  translated docs to English. Respect that choice.
+- Repo name chosen by owner: around "chopper" (suggested `chopper` or `smart-chopper`). Not uploaded by Claude.
+
+**Next plan: IoT dashboard (not started)**
+- Method: MQTT. ESP in AP+STA (keep local AP dashboard as fallback), publish to a broker.
+- Suggested stack: Mosquitto + Node-RED on the owner's Raspberry Pi 5; later InfluxDB + Grafana for history.
+  Remote access via Tailscale or Cloudflare Tunnel (no router port forwarding). Alternatives: ThingsBoard,
+  Blynk / Arduino Cloud (faster, less "own").
+- Topics: `chopper/<id>/telemetry` (1 Hz, not 10 Hz), `chopper/<id>/status` (LWT online/offline),
+  `chopper/<id>/cmd` + `chopper/<id>/ack` (reuse ESP command queue, whitelist and ack/timeout), `chopper/<id>/fault`.
+- Safety: broker auth (TLS over internet), clamp VSET/ILIM for remote commands, confirm remote ON,
+  enable STM32 `WDT` so output shuts off if the link drops.
+- First step when resuming: add MQTT client to esp_bridge (credentials in secrets.h) + a Node-RED flow,
+  plus a host test in test_link for the MQTT command path.
 
 ## HANDOVER 2026-12-04, session 2d (read this first)
 
