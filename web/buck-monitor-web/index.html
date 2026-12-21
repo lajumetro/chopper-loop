@@ -1,0 +1,1774 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Smart Buck Converter</title>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+  [data-theme="dark"]{
+    --bg:#0e0f10; --panel:#17181a; --panel2:#1f2023; --line:#2c2e31; --grid:#202225;
+    --field:#6b6f75; --text:#ececea; --muted:#a1a39f; --accent:#ffc20e; --on-accent:#0e0f10;
+    --accent-ink:#ffc20e; --danger:#ff7a6b; --on-danger:#0e0f10; --ok:#7fd49b; --warn:#ffb04a;
+    --btn-active:#26282c; --primary-active:#ffd23f; --danger-active:#ff9a8e;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888; color-scheme:dark;
+  }
+  :root:not([data-theme="dark"]){
+    --bg:#f4f4f1; --panel:#e7e7e3; --panel2:#dcdcd6; --line:#cbcbc5; --grid:#e2e2dd;
+    --field:#7d7f83; --text:#17181a; --muted:#55575a; --accent:#ffc20e; --on-accent:#17181a;
+    --accent-ink:#8f6200; --danger:#c4321f; --on-danger:#ffffff; --ok:#1d7a3c; --warn:#9a5b00;
+    --btn-active:#d6d6d0; --primary-active:#ffd23f; --danger-active:#a8291a;
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; color-scheme:light;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:"Bahnschrift","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+    font-size:15px; line-height:1.4;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,select{font:inherit;color:inherit}
+  button{min-height:36px;cursor:pointer}
+  .mono{font-family:Consolas,ui-monospace,SFMono-Regular,Menlo,monospace}
+  .muted{color:var(--muted)} .ok{color:var(--ok)} .warn{color:var(--warn)}
+  .danger-t{color:var(--danger)} .accent-t{color:var(--accent-ink)}
+
+  /* ---------- header ---------- */
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 18px 10px 22px}
+  .brand{font-size:27px;font-weight:700;letter-spacing:.5px;line-height:1;white-space:nowrap}
+  .brand .e{color:var(--accent-ink);margin-left:9px}
+  .brand-sub{font-size:11.5px;color:var(--muted);letter-spacing:.4px;margin-top:3px}
+  .head-right{margin-left:auto;display:flex;flex-wrap:wrap;align-items:stretch;gap:10px}
+  .conn{background:var(--panel);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px}
+  .conn label{font-size:12.5px;color:var(--muted)}
+  .conn select,.conn input{background:var(--panel2);border:1px solid var(--line);min-height:36px;padding:5px 9px;border-radius:2px}
+  .conn input::placeholder{color:var(--field)}
+  .conn-state{display:flex;align-items:center;gap:8px;font-size:12.5px;min-width:170px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--field);flex:none}
+  .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.err{background:var(--danger)}
+  .btn{background:var(--panel2);border:1px solid transparent;padding:7px 16px;border-radius:2px;font-size:14px}
+  .btn:hover:not(:disabled){background:var(--btn-active)}
+  .btn:disabled{opacity:.42;cursor:not-allowed}
+  .btn.primary{background:var(--accent);color:var(--on-accent);font-weight:700}
+  .btn.primary:hover:not(:disabled){background:var(--primary-active)}
+  .btn.danger{background:var(--danger);color:var(--on-danger);font-weight:700}
+  .btn.danger:hover:not(:disabled){background:var(--danger-active)}
+  .btn.ghost{background:transparent;color:var(--muted)}
+  .btn.ghost:hover:not(:disabled){background:var(--btn-active);color:var(--text)}
+  .btn.selected{background:var(--panel2);color:var(--text);box-shadow:inset 0 -2px 0 var(--accent-ink)}
+  .btn-off{padding:8px 20px;font-size:16px;letter-spacing:.5px;align-self:center}
+  .btn-theme{width:42px;padding:0;font-size:18px;background:transparent;border:0;color:var(--muted);align-self:center}
+  .btn-theme:hover{color:var(--accent-ink)}
+  .sim-chip{background:var(--accent);color:var(--on-accent);font-weight:700;font-size:12.5px;
+    letter-spacing:1px;padding:8px 12px;display:none;align-items:center}
+  body.sim .sim-chip{display:flex}
+  body:not(.sim) .sim-only{display:none}
+
+  /* ---------- login ---------- */
+  body.locked > *:not(#login){display:none !important}
+  body:not(.locked) #login{display:none}
+  #login{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;
+    padding:24px 16px;background:var(--bg)}
+  .login-card{width:100%;max-width:380px;background:var(--panel);padding:28px 26px 24px}
+  .login-card .brand{font-size:24px}
+  .login-card h1{font-size:20px;font-weight:700;margin:26px 0 4px}
+  .login-card .hint{color:var(--muted);font-size:13.5px;margin:0 0 6px}
+  .login-card label{display:block;font-size:12.5px;color:var(--muted);margin:14px 0 5px}
+  .login-card input{width:100%;background:var(--panel2);border:1px solid var(--line);min-height:44px;
+    padding:8px 11px;border-radius:2px}
+  .login-card input:focus-visible,.login-card summary:focus-visible,.login-card .btn:focus-visible{
+    outline:2px solid var(--accent-ink);outline-offset:2px}
+  .login-card details{margin-top:14px;font-size:13px;color:var(--muted)}
+  .login-card summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
+  .login-card summary::-webkit-details-marker{display:none}
+  .login-card summary::before{content:"\25B8";width:14px}
+  .login-card details[open] summary::before{content:"\25BE"}
+  .login-err{display:none;margin-top:16px;padding:9px 11px;background:var(--panel2);
+    border-left:3px solid var(--danger);color:var(--danger);font-size:13.5px}
+  .login-err.show{display:block}
+  .login-actions{display:flex;flex-direction:column;gap:8px;margin-top:20px}
+  .login-actions .btn{width:100%;min-height:46px}
+
+  /* ---------- fault banner ---------- */
+  #faultBanner{display:none;background:var(--danger);color:var(--on-danger);
+    padding:8px 22px;align-items:center;gap:16px;font-weight:700}
+  #faultBanner.show{display:flex}
+  #faultBanner button{margin-left:auto;background:var(--on-danger);color:var(--danger);
+    border:0;padding:5px 14px;font-weight:700;border-radius:2px}
+  #faultBanner button:disabled{opacity:.5;cursor:not-allowed}
+
+  .hline{height:1px;background:var(--line)}
+
+  /* ---------- body / nav ---------- */
+  .body{display:flex;align-items:stretch;min-height:calc(100vh - 150px)}
+  nav{width:184px;flex:none;padding-top:10px;display:flex;flex-direction:column}
+  nav button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;
+    border:0;border-left:3px solid transparent;padding:11px 18px 11px 15px;font-size:16px;color:var(--muted)}
+  nav button:hover{background:var(--btn-active);color:var(--text)}
+  nav button.active{background:var(--panel);color:var(--text);font-weight:700;border-left-color:var(--accent-ink)}
+  nav .nav-badge{width:8px;height:8px;border-radius:50%;background:var(--accent-ink);margin-left:auto;display:none}
+  nav button.badged .nav-badge{display:block}
+  .nav-foot{margin-top:auto;padding:14px 20px;font-size:11.5px;color:var(--muted);line-height:1.7}
+  .vline{width:1px;background:var(--line);flex:none}
+  main{flex:1;min-width:0}
+  section.tab{display:none;padding:16px 24px 26px}
+  section.tab.active{display:block}
+  .tab-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .tab-head h1{font-size:27px;margin:0;font-weight:700}
+  .tab-head .spacer{flex:1}
+  .lead{color:var(--muted);margin:4px 0 0;max-width:920px}
+  h2.sec{font-size:15px;font-weight:700;letter-spacing:.3px;margin:24px 0 4px;
+    padding-top:16px;border-top:1px solid var(--line)}
+  h2.sec:first-of-type{border-top:0;padding-top:0}
+  .sec-note{color:var(--muted);font-size:13px;margin:0 0 10px;max-width:920px}
+
+  /* ---------- KPI tiles ---------- */
+  .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:16px}
+  .tile{background:var(--panel);padding:11px 14px 9px;min-width:0}
+  .tile .t-label{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .t-val{font-size:31px;font-weight:700;line-height:1.15;white-space:nowrap}
+  .tile .t-unit{font-size:14px;color:var(--muted);font-weight:400;margin-left:4px}
+  .tile .t-sub{font-size:11px;color:var(--muted);line-height:1.35;min-height:15px}
+
+  /* ---------- monitor stage ---------- */
+  .stage{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:18px;margin-top:14px;align-items:start}
+  .win-row{display:flex;align-items:center;gap:2px;margin-bottom:2px}
+  .win-row .win-label{margin-left:auto;color:var(--muted);font-size:12.5px;margin-right:6px}
+  .win-row button{min-height:32px;padding:3px 10px;font-size:12.5px}
+  .chart-box{margin-bottom:6px}
+  .chart-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;font-size:12.5px}
+  .chart-head .c-title{font-weight:700;font-size:13.5px}
+  .legend{display:inline-flex;align-items:center;gap:5px;color:var(--muted)}
+  .legend i{display:inline-block;width:16px;height:0;border-top:2px solid var(--muted)}
+  .legend i.dash{border-top-style:dashed}
+  .chart-readout{margin-left:auto;color:var(--muted);font-family:Consolas,ui-monospace,monospace;font-size:12px}
+  canvas.chart{display:block;width:100%;background:var(--panel);touch-action:pan-y}
+  .side h3{font-size:13px;font-weight:700;letter-spacing:.6px;margin:0 0 4px}
+  .side .sep{height:1px;background:var(--line);margin:12px 0}
+  .diag{font-size:13px;line-height:1.65}
+  .diag .mark{display:inline-block;width:30px;font-weight:700}
+  .sim-controls .row{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
+  .sim-controls .row span{color:var(--muted);font-size:12.5px;margin-right:4px}
+  .sim-controls button{min-height:34px;padding:4px 11px;font-size:12.5px}
+  .sim-controls button.sel{box-shadow:inset 0 -2px 0 var(--accent-ink);color:var(--text)}
+
+  /* ---------- control ---------- */
+  .row-flex{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 26px;max-width:980px}
+  .field label{display:block;color:var(--muted);font-size:13px;margin-bottom:4px}
+  .field .f-row{display:flex;gap:6px;align-items:center}
+  .field input{width:110px;background:var(--panel);border:1px solid var(--line);
+    min-height:38px;padding:6px 9px;text-align:right;border-radius:2px}
+  .field input:disabled{opacity:.45}
+  .field .unit{color:var(--muted);font-size:13px}
+  .field .hint{font-size:11.5px;color:var(--muted);margin-top:4px;min-height:15px}
+  .field .hint.err{color:var(--danger)} .field .hint.sent{color:var(--ok)}
+  .local-tag{font-size:10.5px;letter-spacing:.6px;color:var(--warn);border:1px solid var(--warn);
+    padding:1px 5px;margin-left:6px;vertical-align:1px}
+  .term-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .term-row input{flex:1;min-width:220px;max-width:560px;background:var(--panel);
+    border:1px solid var(--line);min-height:40px;padding:7px 11px;border-radius:2px}
+  #termReply{margin-top:10px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+  .preset-note{font-size:13px;margin-top:8px;min-height:18px}
+
+  /* ---------- scope / calibration / params ---------- */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:14px;max-width:1100px}
+  .card{background:var(--panel);padding:14px 16px}
+  .card h3{margin:0 0 8px;font-size:13px;letter-spacing:.6px}
+  .card p{margin:0;color:var(--muted);font-size:13.5px}
+  table.params{border-collapse:collapse;width:100%;font-size:13.5px}
+  table.params td{padding:4px 8px 4px 0;border-bottom:1px solid var(--grid)}
+  table.params td:first-child{color:var(--muted);width:46%}
+  table.params td:last-child{text-align:right;font-family:Consolas,ui-monospace,monospace}
+  #scopeCanvas{display:block;width:100%;background:var(--panel);margin-top:8px}
+  .empty-note{color:var(--muted);font-size:13.5px;padding:18px 0}
+
+  /* ---------- log ---------- */
+  .log-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 8px}
+  .log-tools button{min-height:34px;padding:4px 12px;font-size:13px}
+  #logBox{background:var(--panel);padding:12px 14px;height:56vh;overflow:auto;
+    font-family:Consolas,ui-monospace,monospace;font-size:12.5px;line-height:1.65}
+  #logBox .lt{color:var(--field);margin-right:8px}
+  #logBox .k-cmd{color:var(--s1)} #logBox .k-ack{color:var(--ok)}
+  #logBox .k-event{color:var(--warn)} #logBox .k-error{color:var(--danger)}
+  #logBox .k-conn{color:var(--accent-ink)} #logBox .k-info{color:var(--muted)}
+
+  /* ---------- status bar ---------- */
+  .statusbar{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);
+    display:flex;flex-wrap:wrap;gap:2px 20px;padding:5px 16px;font-size:11.5px;color:var(--muted);
+    padding-bottom:calc(5px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .statusbar .msg{margin-left:auto;text-align:right}
+  .statusbar b{color:var(--text);font-weight:600}
+
+  @media (max-width:1180px){
+    .stage{grid-template-columns:minmax(0,1fr) 360px}
+    .tiles{grid-template-columns:repeat(3,1fr)}
+  }
+  @media (max-width:900px){
+    header{padding:10px 14px}
+    .brand{font-size:22px}
+    .head-right{margin-left:0;width:100%}
+    .conn{flex:1}
+    .body{flex-direction:column;min-height:0}
+    nav{width:auto;flex-direction:row;padding:0;overflow-x:auto}
+    nav button{width:auto;flex:1;justify-content:center;border-left:0;border-bottom:3px solid transparent;
+      padding:11px 6px;font-size:14.5px;white-space:nowrap}
+    nav button.active{border-bottom-color:var(--accent-ink)}
+    nav .nav-badge{margin-left:0}
+    .nav-foot{display:none}
+    .vline{display:none}
+    section.tab{padding:14px 14px 22px}
+    .stage{grid-template-columns:minmax(0,1fr)}
+    .side{max-width:520px}
+  }
+  @media (max-width:560px){
+    .tiles{grid-template-columns:repeat(2,1fr)}
+    .tile .t-val{font-size:25px}
+    .conn-state{min-width:0;width:100%}
+    .btn-off{flex:1;align-self:flex-start;min-height:44px}
+    .statusbar{gap:2px 12px;font-size:11px}
+    #sbTopic,#sbRate{display:none}
+    .tab-head h1{font-size:23px}
+  }
+</style>
+</head>
+<body class="locked">
+
+<div id="login" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <form class="login-card" id="loginForm" autocomplete="on" novalidate>
+    <div class="brand">POWER<span class="e">ELECTRONICS</span></div>
+    <div class="brand-sub">Dashboard Smart Buck Converter</div>
+    <h1 id="loginTitle">Sign in</h1>
+    <p class="hint">Connect to the buck converter through EMQX Cloud.</p>
+    <label for="mqttUser">Username</label>
+    <input id="mqttUser" name="username" type="text" spellcheck="false" autocapitalize="off"
+           autocomplete="username" value="dashboard-buck01">
+    <label for="mqttPass">Password</label>
+    <input id="mqttPass" name="password" type="password" autocomplete="current-password">
+    <details>
+      <summary>Broker settings</summary>
+      <label for="brokerUrl">Broker WebSocket URL</label>
+      <input id="brokerUrl" type="url" spellcheck="false"
+             value="wss://o7d0fdd1.ala.asia-southeast1.emqxsl.com:8084/mqtt">
+    </details>
+    <div class="login-err" id="loginErr" role="alert"></div>
+    <div class="login-actions">
+      <button id="btnLogin" class="btn primary" type="submit">Sign in</button>
+      <button id="btnSimLogin" class="btn ghost" type="button">Open simulation (no hardware)</button>
+    </div>
+  </form>
+</div>
+
+<header>
+  <div>
+    <div class="brand">POWER<span class="e">ELECTRONICS</span></div>
+    <div class="brand-sub">Dashboard Smart Buck Converter</div>
+  </div>
+  <div class="head-right">
+    <div class="conn">
+      <span class="sim-chip">SIMULATION</span>
+      <button id="btnConn" class="btn" type="button">Sign out</button>
+      <div class="conn-state">
+        <span id="connDot" class="dot"></span>
+        <span id="connText">Broker disconnected · ESP unknown</span>
+      </div>
+    </div>
+    <button id="btnOff" class="btn danger btn-off hw-cmd" type="button"
+            title="Send OFF immediately (Esc)">OFF&nbsp;&nbsp;Esc</button>
+    <button id="btnTheme" class="btn-theme" type="button" title="Toggle light / dark theme" aria-label="Toggle theme">☾</button>
+  </div>
+</header>
+
+<div id="faultBanner" role="alert">
+  <span id="faultText">FAULT</span>
+  <button id="btnClrBanner" class="hw-cmd" type="button">CLR fault</button>
+</div>
+<div class="hline"></div>
+
+<div class="body">
+  <nav id="nav" aria-label="Tabs">
+    <button type="button" data-tab="monitor" class="active">Monitor<span class="nav-badge"></span></button>
+    <button type="button" data-tab="control">Control<span class="nav-badge"></span></button>
+    <button type="button" data-tab="scope">Scope<span class="nav-badge"></span></button>
+    <button type="button" data-tab="calibration">Calibration<span class="nav-badge"></span></button>
+    <button type="button" data-tab="log">Log<span class="nav-badge"></span></button>
+    <div class="nav-foot">
+      Ctrl+1..5&nbsp;&nbsp;switch tabs<br>
+      Esc&nbsp;&nbsp;output OFF<br>
+      F5&nbsp;&nbsp;read parameters
+      <div style="margin-top:8px">Smart Buck Converter</div>
+    </div>
+  </nav>
+  <div class="vline"></div>
+
+  <main>
+    <!-- ================= MONITOR ================= -->
+    <section class="tab active" id="tab-monitor">
+      <div class="tab-head">
+        <h1>Monitor</h1>
+        <span class="sim-chip">SIMULATION — not hardware data</span>
+        <span class="spacer"></span>
+        <button id="btnRec" class="btn" type="button">Record CSV</button>
+        <button id="btnStop" class="btn hw-cmd" type="button">Stop</button>
+        <button id="btnStart" class="btn primary hw-cmd" type="button">Start</button>
+      </div>
+
+      <div class="tiles">
+        <div class="tile"><div class="t-label">Output voltage</div>
+          <div class="t-val"><span id="kVout">--</span><span class="t-unit">V</span></div>
+          <div class="t-sub" id="kVoutSub">setpoint --</div></div>
+        <div class="tile"><div class="t-label">Output current</div>
+          <div class="t-val"><span id="kIout">--</span><span class="t-unit">A</span></div>
+          <div class="t-sub" id="kIoutSub">INA -- · ACS -- · ILIM --</div></div>
+        <div class="tile"><div class="t-label">Output power</div>
+          <div class="t-val"><span id="kPout">--</span><span class="t-unit">W</span></div>
+          <div class="t-sub" id="kPoutSub"> </div></div>
+        <div class="tile"><div class="t-label">Input voltage</div>
+          <div class="t-val"><span id="kVin">--</span><span class="t-unit">V</span></div>
+          <div class="t-sub" id="kVinSub"> </div></div>
+        <div class="tile"><div class="t-label">PWM duty</div>
+          <div class="t-val"><span id="kDuty">--</span><span class="t-unit">%</span></div>
+          <div class="t-sub" id="kDutySub"> </div></div>
+        <div class="tile"><div class="t-label">State</div>
+          <div class="t-val" id="kState">--</div>
+          <div class="t-sub" id="kStateSub">Mode --</div></div>
+      </div>
+
+      <div class="stage">
+        <div class="charts">
+          <div class="win-row">
+            <span class="win-label">Window</span>
+            <button type="button" class="btn ghost win-btn" data-win="300">5 min</button>
+            <button type="button" class="btn ghost win-btn" data-win="60">60 s</button>
+            <button type="button" class="btn ghost win-btn selected" data-win="30">30 s</button>
+          </div>
+
+          <div class="chart-box">
+            <div class="chart-head"><span class="c-title">Output voltage</span>
+              <span class="legend"><i style="border-top-color:var(--accent-ink)"></i>Vo (V)</span>
+              <span class="legend"><i class="dash"></i>Setpoint (V)</span>
+              <span class="chart-readout" id="roV"></span></div>
+            <canvas class="chart" id="chartV" height="190"></canvas>
+          </div>
+          <div class="chart-box">
+            <div class="chart-head"><span class="c-title">Current</span>
+              <span class="legend"><i style="border-top-color:var(--s2)"></i>INA219 (A)</span>
+              <span class="legend"><i style="border-top-color:var(--s1)"></i>ACS712 (A)</span>
+              <span class="legend"><i class="dash"></i>ILIM (A)</span>
+              <span class="chart-readout" id="roI"></span></div>
+            <canvas class="chart" id="chartI" height="170"></canvas>
+          </div>
+          <div class="chart-box">
+            <div class="chart-head"><span class="c-title">Duty</span>
+              <span class="legend"><i style="border-top-color:var(--s1)"></i>Duty (%)</span>
+              <span class="chart-readout" id="roD"></span></div>
+            <canvas class="chart" id="chartD" height="130"></canvas>
+          </div>
+        </div>
+
+        <div class="side">
+          <h3>LIVE DIAGNOSTICS</h3>
+          <div class="diag" id="diag"><span class="mark muted">-</span><span class="muted">No telemetry yet.</span></div>
+
+          <div class="sim-controls sim-only">
+            <div class="sep"></div>
+            <h3>SIMULATION: LOAD AND SOURCE <span class="muted" id="simInfo" style="letter-spacing:0"></span></h3>
+            <div class="row"><span>Load</span>
+              <button type="button" class="btn sim-load" data-ohm="1000">Open</button>
+              <button type="button" class="btn sim-load" data-ohm="10">10 Ω</button>
+              <button type="button" class="btn sim-load sel" data-ohm="5">5 Ω</button>
+              <button type="button" class="btn sim-load" data-ohm="3">3 Ω</button>
+              <button type="button" class="btn sim-load" data-ohm="0.2">Short circuit</button>
+            </div>
+            <div class="row"><span>Load I</span>
+              <button type="button" class="btn sim-amps" data-a="0.5">0.5 A</button>
+              <button type="button" class="btn sim-amps" data-a="2.5">2.5 A</button>
+              <button type="button" class="btn sim-amps" data-a="5">5 A</button>
+            </div>
+            <div class="row"><span>Vin</span>
+              <button type="button" class="btn sim-vin" data-v="9">9 V</button>
+              <button type="button" class="btn sim-vin sel" data-v="12.3">12.3 V</button>
+              <button type="button" class="btn sim-vin" data-v="15">15 V</button>
+              <button type="button" class="btn sim-vin" data-v="19">19 V</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CONTROL ================= -->
+    <section class="tab" id="tab-control">
+      <div class="tab-head"><h1>Control</h1><span class="sim-chip">SIMULATION</span></div>
+      <p class="lead">All values are validated against firmware bounds before sending.
+        The STM32 remains the gatekeeper: this page only sends requests, and active
+        values are re-read from the board (GET) after each change.</p>
+
+      <h2 class="sec">Output</h2>
+      <div class="row-flex">
+        <button id="btnOn" class="btn primary hw-cmd" type="button" style="padding:8px 26px">ON</button>
+        <button id="btnOff2" class="btn hw-cmd" type="button" style="padding:8px 26px">OFF</button>
+        <button id="btnClr" class="btn hw-cmd" type="button">CLR fault</button>
+        <span class="muted" style="font-size:13px">ON is rejected if a fault is active, the ACS sensor
+          is invalid, or Vin is below UVLO. Esc anywhere = OFF.</span>
+      </div>
+
+      <h2 class="sec">Setpoint and limits</h2>
+      <p class="sec-note">These three settings are on the MQTT whitelist, together with
+        ON, OFF, CLR, GET and PING.</p>
+      <div class="fields">
+        <div class="field">
+          <label for="inVset">VSET (V)</label>
+          <div class="f-row"><input id="inVset" inputmode="decimal" value="5.2">
+            <span class="unit">V</span>
+            <button class="btn hw-cmd apply-btn" type="button" data-key="vset" aria-label="Apply VSET">Apply</button></div>
+          <div class="hint" id="hintVset">0 – 12 V</div>
+        </div>
+        <div class="field">
+          <label for="inIlim">ILIM (A)</label>
+          <div class="f-row"><input id="inIlim" inputmode="decimal" value="5.5">
+            <span class="unit">A</span>
+            <button class="btn hw-cmd apply-btn" type="button" data-key="ilim" aria-label="Apply ILIM">Apply</button></div>
+          <div class="hint" id="hintIlim">0.1 – 6 A, AWD = ILIM + 1.5 A</div>
+        </div>
+        <div class="field">
+          <label for="inSlew">SLEW (V/s)</label>
+          <div class="f-row"><input id="inSlew" inputmode="decimal" value="10">
+            <span class="unit">V/s</span>
+            <button class="btn hw-cmd apply-btn" type="button" data-key="slew" aria-label="Apply SLEW">Apply</button></div>
+          <div class="hint" id="hintSlew">0.1 – 100 V/s, setpoint ramp rate</div>
+        </div>
+      </div>
+
+      <h2 class="sec">Raspberry Pi preset</h2>
+      <p class="sec-note">Web subset only: VSET 5.2 V and ILIM 5.5 A, then GET.
+        OVP 6.5 V, FREQ 100 kHz and the loop gains stay local-only in MQTT phase 1.</p>
+      <div class="row-flex">
+        <button id="btnPi" class="btn hw-cmd" type="button">Raspberry Pi Preset</button>
+        <span class="preset-note muted" id="piNote"></span>
+      </div>
+
+      <h2 class="sec">Local-only settings</h2>
+      <p class="sec-note">The current MQTT whitelist intentionally blocks these for safety.
+        Use the desktop app over USB/WiFi, or the ESP local dashboard, to change them.
+        Values shown are the latest reported by the board, when known.</p>
+      <div class="fields" id="localFields"></div>
+      <div class="row-flex" style="margin-top:14px">
+        <button class="btn" type="button" disabled>Profiles<span class="local-tag">LOCAL ONLY</span></button>
+        <button class="btn" type="button" disabled>RESET board<span class="local-tag">LOCAL ONLY</span></button>
+        <button class="btn" type="button" disabled>STEP / recorder<span class="local-tag">LOCAL ONLY</span></button>
+      </div>
+
+      <h2 class="sec">Terminal</h2>
+      <p class="sec-note">Whitelist commands only: ON, OFF, CLR, VSET, ILIM, SLEW, GET, PING.
+        Up/Down for command history. Commands are published QoS 1, never retained.</p>
+      <div class="term-row">
+        <input id="termIn" class="mono" spellcheck="false" placeholder="PING" aria-label="Terminal command">
+        <button id="btnTermSend" class="btn hw-cmd" type="button">Send</button>
+        <button class="btn ghost hw-cmd quick-cmd" type="button" data-cmd="GET">GET</button>
+        <button class="btn ghost hw-cmd quick-cmd" type="button" data-cmd="PING">PING</button>
+      </div>
+      <div id="termReply" class="mono muted">No reply yet.</div>
+    </section>
+
+    <!-- ================= SCOPE ================= -->
+    <section class="tab" id="tab-scope">
+      <div class="tab-head"><h1>Scope</h1><span class="sim-chip">SIMULATION</span></div>
+      <p class="lead">The firmware recorder (STEP capture, fault capture, CSV/PNG export)
+        is not exposed over MQTT phase 1, so there is no remote capture here.
+        Use the desktop app locally for captures.</p>
+      <div id="scopeSimBox" class="sim-only">
+        <h2 class="sec">Simulated switching trace</h2>
+        <p class="sec-note">Clearly simulated: output ripple and duty from the simulation
+          model, drawn for layout testing. Not a hardware capture.</p>
+        <div class="chart-head">
+          <span class="legend"><i style="border-top-color:var(--accent-ink)"></i>Vo ripple (V)</span>
+          <span class="legend"><i style="border-top-color:var(--s1)"></i>Duty (%)</span>
+          <span class="chart-readout" id="scopeReadout"></span>
+        </div>
+        <canvas id="scopeCanvas" height="220"></canvas>
+      </div>
+      <div class="cards">
+        <div class="card"><h3>LATEST EVENT</h3><p class="mono" id="scopeEvent">No event received yet.</p></div>
+        <div class="card"><h3>FAULT</h3><p id="scopeFault">No fault reported.</p></div>
+        <div class="card"><h3>LINK STATUS</h3><p class="mono" id="scopeStatus">No status received yet.</p></div>
+      </div>
+    </section>
+
+    <!-- ================= CALIBRATION ================= -->
+    <section class="tab" id="tab-calibration">
+      <div class="tab-head"><h1>Calibration</h1><span class="sim-chip">SIMULATION</span></div>
+      <p class="lead">Calibration commands are not on the MQTT whitelist in phase 1 and
+        stay local-only for safety. This tab shows the parameters the board last
+        reported (PAR), so you can verify state remotely without changing it.</p>
+      <div class="row-flex" style="margin-top:14px">
+        <button class="btn hw-cmd quick-cmd" type="button" data-cmd="GET">Read parameters (GET)</button>
+        <button class="btn" type="button" disabled>Run calibration<span class="local-tag">LOCAL ONLY</span></button>
+        <button class="btn" type="button" disabled>Save calibration<span class="local-tag">LOCAL ONLY</span></button>
+      </div>
+      <div class="cards">
+        <div class="card"><h3>REPORTED PARAMETERS (PAR)</h3>
+          <div id="paramsBox"><p>No parameters received yet. Press GET when connected.</p></div>
+        </div>
+        <div class="card"><h3>LATEST EVENT</h3><p class="mono" id="calEvent">No event received yet.</p>
+          <h3 style="margin-top:16px">FAULT</h3><p id="calFault">No fault reported.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= LOG ================= -->
+    <section class="tab" id="tab-log">
+      <div class="tab-head"><h1>Log</h1><span class="sim-chip">SIMULATION</span></div>
+      <div class="log-tools">
+        <button type="button" class="btn log-filter selected" data-f="all">All</button>
+        <button type="button" class="btn log-filter" data-f="conn">Connection</button>
+        <button type="button" class="btn log-filter" data-f="cmd">Commands</button>
+        <button type="button" class="btn log-filter" data-f="ack">Ack</button>
+        <button type="button" class="btn log-filter" data-f="event">Events</button>
+        <button type="button" class="btn log-filter" data-f="error">Errors</button>
+        <span style="flex:1"></span>
+        <button type="button" class="btn" id="btnLogCopy">Copy</button>
+        <button type="button" class="btn" id="btnLogDl">Download</button>
+        <button type="button" class="btn" id="btnLogClear">Clear</button>
+      </div>
+      <div id="logBox" aria-live="polite"></div>
+    </section>
+  </main>
+</div>
+
+<div class="statusbar">
+  <span id="sbLink">Broker <b>off</b> · ESP <b>unknown</b></span>
+  <span id="sbTopic">Topic <b>buck/buck01</b></span>
+  <span id="sbAge">Telemetry <b>--</b></span>
+  <span id="sbRate">Rate <b>--</b></span>
+  <span id="sbRec"></span>
+  <span class="msg" id="sbMsg">Not connected</span>
+</div>
+
+<script>
+"use strict";
+/* Buck Monitor 2.0 — web clone.
+   Transport: MQTT over secure WebSocket (EMQX Cloud) or local simulation.
+   The STM32 stays gatekeeper; this page only sends whitelist requests:
+   ON, OFF, CLR, VSET, ILIM, SLEW, GET, PING. Commands are QoS 1, never retained.
+   The MQTT password lives only in the password field for this session:
+   it is never hardcoded, logged, stored, or put in a URL. */
+
+var $ = function (id) { return document.getElementById(id); };
+var BASE_TOPIC = "buck/buck01";
+var WHITELIST = ["ON", "OFF", "CLR", "VSET", "ILIM", "SLEW", "GET", "PING"];
+var LIMITS = {
+  vset: { cmd: "VSET", lo: 0, hi: 12, unit: "V", input: "inVset", hint: "hintVset", baseHint: "0 – 12 V" },
+  ilim: { cmd: "ILIM", lo: 0.1, hi: 6, unit: "A", input: "inIlim", hint: "hintIlim", baseHint: "0.1 – 6 A, AWD = ILIM + 1.5 A" },
+  slew: { cmd: "SLEW", lo: 0.1, hi: 100, unit: "V/s", input: "inSlew", hint: "hintSlew", baseHint: "0.1 – 100 V/s, setpoint ramp rate" }
+};
+var STATE_NAMES = ["IDLE", "PRECHARGE", "RUN", "FAULT"];
+var MODE_NAMES = ["CV", "CC"];
+var FAULT_NAMES = ["NONE", "OVP_OUT", "OCP_PEAK", "OCP_AVG", "UVLO_IN", "OVP_IN",
+  "SENSOR", "SENSE_MISMATCH", "COMM_TIMEOUT", "STALL", "BOOTSTRAP"];
+var FAULT_HINTS = {
+  OVP_OUT: "Output voltage exceeded the OVP limit.",
+  OCP_PEAK: "Instantaneous current exceeded ILIM + 1.5 A (ADC analog watchdog).",
+  OCP_AVG: "Average current stayed above ILIM + 0.5 A for 20 ms.",
+  UVLO_IN: "Vin dropped below UVLO for 10 ms.",
+  OVP_IN: "Vin exceeded 21 V (IR2113 VCC limit).",
+  SENSOR: "Current sensor reading invalid.",
+  SENSE_MISMATCH: "ADC and INA219 voltage readings differ by more than 1.5 V.",
+  COMM_TIMEOUT: "No command received within the WDT period.",
+  STALL: "Maximum duty reached with no current and voltage failing to rise.",
+  BOOTSTRAP: "Vin - Vout stayed below 11 V too long; bootstrap capacitor did not charge."
+};
+var LOCAL_FIELDS = [
+  ["freq", "FREQ", "kHz", "10 – 100 kHz, OFF only", 0.001],
+  ["ovp", "OVP", "V", "3 – 13 V, 1 ms trip", 1],
+  ["uvlo", "UVLO", "V", "7 – 18 V, 10 ms trip", 1],
+  ["wdt", "WDT", "ms", "ms idle -> OFF, 0 = disabled", 1],
+  ["rate", "RATE", "ms", "DAT period, 20 – 5000 ms", 1],
+  ["kpv", "VLOOP Kp", "A/V", "voltage loop gain", 1],
+  ["kpi", "ILOOP Kp", "V/A", "current loop gain", 1],
+  ["kii", "ILOOP Ki", "V/As", "current loop integral", 1],
+  ["cff", "CFF", "", "capacitor current C dVo/dt weight, 0 – 2", 1]
+];
+
+var S = {
+  mode: "mqtt",              // "sim" | "mqtt"
+  simOn: false,              // simulation transport running
+  mqttClient: null,
+  mqttIntent: false,         // user wants MQTT connected (drives auto-reconnect)
+  loggedIn: false,           // passed the sign-in screen with a successful connect
+  loginPending: false,       // sign-in attempt in progress
+  lastMqttErr: "",
+  brokerState: "off",        // off | connecting | connected | reconnecting
+  espAvail: "unknown",       // unknown | online | offline
+  reconnectTimer: null,
+  reconnectDelay: 1000,
+  cmdSeq: 0,
+  pending: {},               // id -> {cmd, timer}
+  dat: null,                 // latest telemetry (normalized)
+  lastDatAt: 0,              // performance.now() of latest telemetry
+  datCount: 0, datCountAt: performance.now(), datRate: 0,
+  hist: [],                  // {ts, ...dat} ts in seconds (performance clock)
+  windowS: 30,
+  hoverTs: null,
+  params: {},                // parsed PAR key -> number|string
+  paramsRaw: "",
+  status: null,              // parsed status JSON
+  lastEvent: "",
+  recording: false,
+  recRows: [],
+  log: [], logFilter: "all",
+  termHist: [], termPos: 0,
+  piArmed: false, piTimer: null,
+  sim: null
+};
+
+function nowS() { return performance.now() / 1000; }
+function fmt(v, d) { return (v === null || v === undefined || isNaN(v)) ? "--" : Number(v).toFixed(d); }
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/* ---------------- log ---------------- */
+function logLine(kind, text) {
+  var d = new Date();
+  var stamp = d.toTimeString().slice(0, 8);
+  S.log.push({ stamp: stamp, kind: kind, text: text });
+  if (S.log.length > 800) S.log.splice(0, S.log.length - 800);
+  renderLog();
+  if (kind === "error" || kind === "event") badgeTab("log");
+}
+function renderLog() {
+  var box = $("logBox");
+  var html = "";
+  for (var i = 0; i < S.log.length; i++) {
+    var e = S.log[i];
+    if (S.logFilter !== "all" && e.kind !== S.logFilter) continue;
+    html += '<div><span class="lt">' + e.stamp + '</span><span class="k-' + e.kind + '">' +
+      esc(e.text) + "</span></div>";
+  }
+  box.innerHTML = html || '<div class="k-info">Log is empty.</div>';
+  box.scrollTop = box.scrollHeight;
+}
+function setMsg(text) { $("sbMsg").textContent = text; }
+
+/* ---------------- tabs ---------------- */
+var TAB_KEYS = ["monitor", "control", "scope", "calibration", "log"];
+function selectTab(key) {
+  TAB_KEYS.forEach(function (k) {
+    $("tab-" + k).classList.toggle("active", k === key);
+  });
+  document.querySelectorAll("#nav button").forEach(function (b) {
+    b.classList.toggle("active", b.dataset.tab === key);
+    if (b.dataset.tab === key) b.classList.remove("badged");
+  });
+  if (key === "monitor") drawCharts();
+  if (key === "scope") drawScope();
+}
+function badgeTab(key) {
+  document.querySelectorAll("#nav button").forEach(function (b) {
+    if (b.dataset.tab === key && !b.classList.contains("active")) b.classList.add("badged");
+  });
+}
+document.querySelectorAll("#nav button").forEach(function (b) {
+  b.addEventListener("click", function () { selectTab(b.dataset.tab); });
+});
+
+/* ---------------- theme ---------------- */
+$("btnTheme").addEventListener("click", function () {
+  var root = document.documentElement;
+  var next = root.dataset.theme === "dark" ? "light" : "dark";
+  root.dataset.theme = next;
+  $("btnTheme").textContent = next === "dark" ? "☀" : "☾";
+  drawCharts(); drawScope();
+});
+
+/* ---------------- connection state / button gating ---------------- */
+function canCommand() {
+  if (S.mode === "sim") return S.simOn;
+  return S.brokerState === "connected";
+}
+function commandBlockReason() {
+  if (S.mode === "sim") return "Simulation is stopped.";
+  if (S.brokerState !== "connected") return "MQTT broker not connected — command not sent.";
+  return "";
+}
+function refreshGating() {
+  var ok = canCommand();
+  document.querySelectorAll(".hw-cmd").forEach(function (b) { b.disabled = !ok; });
+  $("btnOff").title = ok ? "Send OFF immediately (Esc)" : commandBlockReason();
+  // header connection summary: broker state separate from ESP availability
+  var dot = $("connDot"), txt = $("connText");
+  if (S.mode === "sim") {
+    dot.className = "dot " + (S.simOn ? "ok" : "");
+    txt.textContent = S.simOn ? "Simulation connected" : "Simulation stopped";
+    $("btnConn").textContent = "Exit simulation";
+    $("sbLink").innerHTML = "Link <b>simulation</b>";
+    $("sbTopic").innerHTML = "Source <b>local model</b>";
+  } else {
+    var broker = { off: "Broker disconnected", connecting: "Broker connecting…",
+      connected: "Broker connected", reconnecting: "Broker reconnecting…" }[S.brokerState];
+    txt.textContent = broker + " · ESP " + S.espAvail;
+    dot.className = "dot " + (S.brokerState === "connected"
+      ? (S.espAvail === "online" ? "ok" : "warn")
+      : (S.brokerState === "off" ? "" : "warn"));
+    $("btnConn").textContent = "Sign out";
+    $("sbLink").innerHTML = "Broker <b>" + S.brokerState + "</b> · ESP <b>" + S.espAvail + "</b>";
+    $("sbTopic").innerHTML = "Topic <b>" + BASE_TOPIC + "</b>";
+  }
+}
+/* ---------------- telemetry ---------------- */
+function onTelemetry(d, source) {
+  d.source = source;
+  S.dat = d;
+  S.lastDatAt = performance.now();
+  S.datCount++;
+  var ts = nowS();
+  S.hist.push({ ts: ts, st: d.st, md: d.md, flt: d.flt, vs: d.vs, il: d.il,
+    vi: d.vi, vo: d.vo, ia: d.ia, vn: d.vn, iina: d.iina, po: d.po, du: d.du });
+  while (S.hist.length && ts - S.hist[0].ts > 330) S.hist.shift();
+  if (S.recording) {
+    S.recRows.push([new Date().toISOString(), source, d.t, STATE_NAMES[d.st] || d.st,
+      MODE_NAMES[d.md] || d.md, FAULT_NAMES[d.flt] || d.flt, d.vs, d.il, d.vi, d.vo,
+      d.ia, d.vn, d.iina, d.po, d.du].join(","));
+    $("sbRec").innerHTML = "REC <b>" + S.recRows.length + " rows</b>";
+  }
+  updateKpis(d);
+  updateDiag();
+  updateFaultUi(d);
+  drawCharts();
+  if ($("tab-scope").classList.contains("active")) drawScope();
+}
+
+function updateKpis(d) {
+  var inaOk = isFinite(d.iina) && isFinite(d.vn) && (d.vn > 0.05 || d.vo < 0.1);
+  var iout = inaOk ? d.iina : d.ia;
+  $("kVout").textContent = fmt(d.vo, 3);
+  $("kVoutSub").textContent = "setpoint " + fmt(d.vs, 2) + " V";
+  var ki = $("kIout");
+  ki.textContent = fmt(iout, 3);
+  ki.className = (d.md === 1 && d.st === 2) ? "warn" : "";
+  $("kIoutSub").textContent = (inaOk ? "INA " + fmt(d.iina, 3) + " A" : "INA offline") +
+    " · ACS " + fmt(d.ia, 2) + " A · ILIM " + fmt(d.il, 2) + " A";
+  $("kPout").textContent = fmt(d.po, 2);
+  $("kPoutSub").textContent = inaOk ? "INA219 " + fmt(d.vn, 3) + " V" : "from Vo x ACS (INA offline)";
+  var uvlo = typeof S.params.uvlo === "number" ? S.params.uvlo : null;
+  var kv = $("kVin");
+  kv.textContent = fmt(d.vi, 2);
+  kv.className = (uvlo !== null && d.vi < uvlo) ? "danger-t" : "";
+  $("kVinSub").textContent = uvlo !== null ? "UVLO " + fmt(uvlo, 1) + " V" : " ";
+  var kd = $("kDuty");
+  kd.textContent = fmt(d.du, 1);
+  kd.className = d.du >= 89.5 ? "warn" : "";
+  var freq = typeof S.params.freq === "number" ? S.params.freq : null;
+  $("kDutySub").textContent = freq ? "PWM " + fmt(freq / 1000, 0) + " kHz" : " ";
+  var ks = $("kState");
+  ks.textContent = STATE_NAMES[d.st] || String(d.st);
+  ks.className = "t-val " + (["muted", "accent-t", "ok", "danger-t"][d.st] || "");
+  $("kStateSub").textContent = d.flt ? "Fault " + (FAULT_NAMES[d.flt] || d.flt)
+    : (d.st === 2 ? "Mode " + (MODE_NAMES[d.md] || "--") : "Mode --");
+}
+
+function updateFaultUi(d) {
+  var active = d && d.flt > 0;
+  $("faultBanner").classList.toggle("show", !!active);
+  if (active) {
+    var name = FAULT_NAMES[d.flt] || String(d.flt);
+    $("faultText").textContent = "FAULT " + name + " — " + (FAULT_HINTS[name] || "");
+    $("scopeFault").textContent = name + " — " + (FAULT_HINTS[name] || "");
+    $("calFault").textContent = name + " — " + (FAULT_HINTS[name] || "");
+  } else {
+    $("scopeFault").textContent = "No fault reported.";
+    $("calFault").textContent = "No fault reported.";
+  }
+}
+
+function diagItems() {
+  var items = [];
+  var d = S.dat;
+  if (S.mode === "mqtt") {
+    items.push(S.brokerState === "connected"
+      ? ["ok", "Broker connected"]
+      : ["err", "Broker " + S.brokerState]);
+    items.push(S.espAvail === "online"
+      ? ["ok", "ESP32 online (availability)"]
+      : ["err", "ESP32 availability: " + S.espAvail]);
+    var freshDat = S.lastDatAt && (performance.now() - S.lastDatAt) < 3000;
+    if (freshDat || S.status) {
+      items.push((freshDat || S.status.stm)
+        ? ["ok", "STM32 link online" + (S.status && S.status.rssi ? ", RSSI " + S.status.rssi + " dBm" : "")]
+        : ["err", "STM32 link offline (ESP status)"]);
+    }
+  } else {
+    items.push(S.simOn ? ["ok", "Simulation running (not hardware)"]
+                       : ["warn", "Simulation stopped"]);
+  }
+  if (!d) {
+    items.push(["muted", "No telemetry yet"]);
+    return items;
+  }
+  var age = (performance.now() - S.lastDatAt) / 1000;
+  items.push(age < 2.5 ? ["ok", "Telemetry fresh (" + fmt(age, 1) + " s old)"]
+    : age < 6 ? ["warn", "Telemetry stale (" + fmt(age, 1) + " s old)"]
+    : ["err", "Telemetry lost (" + fmt(age, 0) + " s old)"]);
+  if (d.flt > 0) {
+    var name = FAULT_NAMES[d.flt] || String(d.flt);
+    items.push(["err", "Fault " + name + ": " + (FAULT_HINTS[name] || "")]);
+  } else {
+    items.push(["ok", "No fault"]);
+  }
+  if (d.st === 2) {
+    items.push(d.md === 1
+      ? ["warn", "CC mode: current limited at ILIM " + fmt(d.il, 2) + " A"]
+      : ["ok", "CV mode: regulating at setpoint " + fmt(d.vs, 2) + " V"]);
+  } else {
+    items.push(["muted", "Output " + (STATE_NAMES[d.st] || d.st)]);
+  }
+  var uvlo = typeof S.params.uvlo === "number" ? S.params.uvlo : null;
+  if (uvlo !== null) {
+    items.push(d.vi >= uvlo
+      ? ["ok", "Vin " + fmt(d.vi, 2) + " V above UVLO " + fmt(uvlo, 1) + " V"]
+      : ["err", "Vin " + fmt(d.vi, 2) + " V below UVLO " + fmt(uvlo, 1) + " V"]);
+  } else {
+    items.push(["muted", "UVLO unknown — press GET to read parameters"]);
+  }
+  if (d.st === 2 && d.du >= 89.5) {
+    items.push(["warn", "Duty saturated at " + fmt(d.du, 1) + " % (max 90 %): Vin too low or setpoint unreachable"]);
+  }
+  if (d.st === 2 && Math.abs(d.vn - d.vo) > 1.5 && d.vn > 0.05) {
+    items.push(["warn", "INA219 and ADC voltage differ by " + fmt(Math.abs(d.vn - d.vo), 2) + " V"]);
+  }
+  return items;
+}
+function updateDiag() {
+  var mark = { ok: "OK", warn: "!", err: "X", muted: "-" };
+  $("diag").innerHTML = diagItems().map(function (it) {
+    return '<div><span class="mark ' + (it[0] === "err" ? "danger-t" : it[0]) + '">' +
+      mark[it[0]] + "</span>" + esc(it[1]) + "</div>";
+  }).join("");
+}
+
+/* ---------------- charts ---------------- */
+function setupCanvas(cv) {
+  var dpr = window.devicePixelRatio || 1;
+  var w = cv.clientWidth, h = parseInt(cv.getAttribute("height"), 10);
+  if (!w) return null;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    cv.style.height = h + "px";
+  }
+  var ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx: ctx, w: w, h: h };
+}
+function niceTicks(lo, hi, n) {
+  if (!(hi > lo)) { hi = lo + 1; }
+  var span = hi - lo, step0 = span / n;
+  var mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  var step = mag;
+  [1, 2, 2.5, 5, 10].forEach(function (m) { if (mag * m <= step0 * 1.4) step = mag * m; });
+  var start = Math.ceil(lo / step) * step, out = [];
+  for (var v = start; v <= hi + step * 0.001; v += step) out.push(v);
+  return { ticks: out, step: step };
+}
+function drawChart(cv, series, opts) {
+  var s = setupCanvas(cv);
+  if (!s) return;
+  var ctx = s.ctx, W = s.w, H = s.h;
+  var padL = 46, padR = 10, padT = 8, padB = 20;
+  var pw = W - padL - padR, ph = H - padT - padB;
+  var tEnd = nowS(), t0 = tEnd - S.windowS;
+  var rows = S.hist.filter(function (r) { return r.ts >= t0; });
+
+  var lo = opts.ylim ? opts.ylim[0] : Infinity;
+  var hi = opts.ylim ? opts.ylim[1] : -Infinity;
+  if (!opts.ylim) {
+    series.forEach(function (sr) {
+      rows.forEach(function (r) {
+        var v = sr.get(r);
+        if (v !== null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      });
+    });
+    if (!isFinite(lo)) { lo = 0; hi = 1; }
+    if (opts.includeZero) lo = Math.min(lo, 0);
+    var pad = Math.max((hi - lo) * 0.15, 0.05);
+    lo -= pad; hi += pad;
+    if (opts.includeZero && lo < 0 && hi > 0) lo = Math.min(lo, -pad * 0.2);
+  }
+  var X = function (ts) { return padL + (ts - t0) / S.windowS * pw; };
+  var Y = function (v) { return padT + (hi - v) / (hi - lo) * ph; };
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "11px Bahnschrift, 'Segoe UI', system-ui, sans-serif";
+  var nt = niceTicks(lo, hi, 4);
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  nt.ticks.forEach(function (v) {
+    var y = Y(v);
+    ctx.strokeStyle = cssVar("--grid"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+    ctx.fillStyle = cssVar("--muted");
+    ctx.fillText(v.toFixed(nt.step < 0.1 ? 2 : nt.step < 1 ? 1 : 0), padL - 6, y);
+  });
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  var xStep = S.windowS <= 30 ? 10 : S.windowS <= 60 ? 15 : 60;
+  for (var xs = 0; xs <= S.windowS; xs += xStep) {
+    var x = X(tEnd - xs);
+    ctx.strokeStyle = cssVar("--grid");
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+    ctx.fillStyle = cssVar("--muted");
+    ctx.fillText(xs === 0 ? "0 s" : "-" + xs + " s", x, padT + ph + 4);
+  }
+  ctx.strokeStyle = cssVar("--line");
+  ctx.strokeRect(padL, padT, pw, ph);
+
+  if (!rows.length) {
+    ctx.fillStyle = cssVar("--muted");
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(S.mode === "sim" ? "Simulation stopped" : "No telemetry — connect MQTT and wait for the ESP32",
+      padL + pw / 2, padT + ph / 2);
+    return;
+  }
+  series.forEach(function (sr) {
+    ctx.strokeStyle = cssVar(sr.color);
+    ctx.lineWidth = sr.dash ? 1.2 : 2;
+    ctx.setLineDash(sr.dash ? [5, 4] : []);
+    ctx.beginPath();
+    var started = false;
+    rows.forEach(function (r) {
+      var v = sr.get(r);
+      if (v === null || !isFinite(v)) { started = false; return; }
+      var x = X(r.ts), y = Y(Math.max(lo, Math.min(hi, v)));
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  if (S.mode === "sim" && opts.badge) {
+    ctx.fillStyle = cssVar("--accent");
+    ctx.fillRect(padL + pw - 92, padT + 6, 86, 18);
+    ctx.fillStyle = cssVar("--on-accent");
+    ctx.font = "700 11px Bahnschrift, 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("SIMULATION", padL + pw - 49, padT + 15);
+  }
+
+  /* crosshair */
+  if (S.hoverTs !== null && S.hoverTs >= t0 && S.hoverTs <= tEnd) {
+    var hx = X(S.hoverTs);
+    ctx.strokeStyle = cssVar("--field"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + ph); ctx.stroke();
+    var near = rows[0];
+    rows.forEach(function (r) {
+      if (Math.abs(r.ts - S.hoverTs) < Math.abs(near.ts - S.hoverTs)) near = r;
+    });
+    series.forEach(function (sr) {
+      var v = sr.get(near);
+      if (v === null || !isFinite(v)) return;
+      ctx.fillStyle = cssVar(sr.color);
+      ctx.beginPath(); ctx.arc(X(near.ts), Y(Math.max(lo, Math.min(hi, v))), 3.5, 0, 7); ctx.fill();
+    });
+    opts.readout.textContent = series.map(function (sr) {
+      var v = sr.get(near);
+      return sr.label + " " + (v === null || !isFinite(v) ? "--" : fmt(v, sr.dec)) + " " + sr.unit;
+    }).join(" · ") + " · " + fmt(S.hoverTs - tEnd, 0) + " s";
+  } else {
+    opts.readout.textContent = "";
+  }
+}
+function drawCharts() {
+  if (!$("tab-monitor").classList.contains("active")) return;
+  drawChart($("chartV"), [
+    { label: "Setpoint", color: "--muted", dash: true, unit: "V", dec: 2,
+      get: function (r) { return r.st === 2 ? r.vs : null; } },
+    { label: "Vo", color: "--accent-ink", unit: "V", dec: 3,
+      get: function (r) { return r.vo; } }
+  ], { readout: $("roV"), badge: true });
+  drawChart($("chartI"), [
+    { label: "ILIM", color: "--muted", dash: true, unit: "A", dec: 2,
+      get: function (r) { return r.il; } },
+    { label: "INA219", color: "--s2", unit: "A", dec: 3,
+      get: function (r) { return r.iina; } },
+    { label: "ACS712", color: "--s1", unit: "A", dec: 3,
+      get: function (r) { return r.ia; } }
+  ], { readout: $("roI"), includeZero: true });
+  drawChart($("chartD"), [
+    { label: "Duty", color: "--s1", unit: "%", dec: 1,
+      get: function (r) { return r.du; } }
+  ], { readout: $("roD"), ylim: [0, 100] });
+}
+["chartV", "chartI", "chartD"].forEach(function (id) {
+  var cv = $(id);
+  function move(e) {
+    var rect = cv.getBoundingClientRect();
+    var padL = 46, pw = rect.width - padL - 10;
+    var frac = (e.clientX - rect.left - padL) / pw;
+    S.hoverTs = nowS() - S.windowS + Math.max(0, Math.min(1, frac)) * S.windowS;
+    drawCharts();
+  }
+  cv.addEventListener("pointermove", move);
+  cv.addEventListener("pointerdown", move);
+  cv.addEventListener("pointerleave", function () { S.hoverTs = null; drawCharts(); });
+});
+document.querySelectorAll(".win-btn").forEach(function (b) {
+  b.addEventListener("click", function () {
+    S.windowS = parseInt(b.dataset.win, 10);
+    document.querySelectorAll(".win-btn").forEach(function (x) {
+      x.classList.toggle("selected", x === b);
+    });
+    drawCharts();
+  });
+});
+window.addEventListener("resize", function () { drawCharts(); drawScope(); });
+
+/* ---------------- params / status / event ---------------- */
+function parseParamsRaw(raw) {
+  if (!raw || raw.indexOf("PAR,") !== 0) return false;
+  var out = {};
+  raw.split(",").slice(1).forEach(function (part) {
+    var i = part.indexOf("=");
+    if (i < 0) return;
+    var k = part.slice(0, i), v = part.slice(i + 1);
+    var n = parseFloat(v);
+    out[k] = isNaN(n) ? v : n;
+  });
+  S.params = out;
+  S.paramsRaw = raw;
+  renderParams();
+  renderLocalFields();
+  updateDiag();
+  return true;
+}
+function renderParams() {
+  var keys = Object.keys(S.params);
+  if (!keys.length) {
+    $("paramsBox").innerHTML = "<p>No parameters received yet. Press GET when connected.</p>";
+    return;
+  }
+  var rows = keys.map(function (k) {
+    var v = S.params[k];
+    return "<tr><td>" + esc(k) + "</td><td>" +
+      esc(typeof v === "number" ? String(Math.round(v * 10000) / 10000) : v) + "</td></tr>";
+  }).join("");
+  $("paramsBox").innerHTML = '<table class="params">' + rows + "</table>" +
+    '<p class="mono" style="margin-top:10px;word-break:break-all">' + esc(S.paramsRaw) + "</p>";
+}
+function renderLocalFields() {
+  $("localFields").innerHTML = LOCAL_FIELDS.map(function (f) {
+    var key = f[0], label = f[1], unit = f[2], hint = f[3], scale = f[4];
+    var v = S.params[key];
+    var shown = typeof v === "number" ? String(Math.round(v * scale * 1000) / 1000) : "";
+    return '<div class="field"><label>' + label + (unit ? " (" + unit + ")" : "") +
+      '<span class="local-tag">LOCAL ONLY</span></label>' +
+      '<div class="f-row"><input disabled value="' + esc(shown) + '" placeholder="--" aria-label="' +
+      label + ' (local only)"><span class="unit">' + unit + "</span></div>" +
+      '<div class="hint">' + hint + (shown ? " · active " + esc(shown) + " " + unit : "") +
+      "</div></div>";
+  }).join("");
+}
+function onEventRaw(raw) {
+  S.lastEvent = raw;
+  $("scopeEvent").textContent = raw;
+  $("calEvent").textContent = raw;
+  logLine("event", raw);
+}
+function onStatusJson(obj) {
+  S.status = obj;
+  var txt = "stm=" + (obj.stm ? "online" : "offline") +
+    (obj.rssi ? " rssi=" + obj.rssi + " dBm" : "") +
+    (obj.ip ? " ip=" + obj.ip : "") +
+    " rx=" + (obj.rx != null ? obj.rx : "--") +
+    " bad=" + (obj.bad != null ? obj.bad : "--") +
+    " tx=" + (obj.tx != null ? obj.tx : "--") +
+    " timeouts=" + (obj.to != null ? obj.to : "--") +
+    " queue=" + (obj.q != null ? obj.q : "--");
+  $("scopeStatus").textContent = txt;
+  updateDiag();
+}
+
+/* ---------------- commands ---------------- */
+function validateCommand(raw) {
+  var cmd = String(raw || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (!cmd) return { err: "Empty command." };
+  var parts = cmd.split(" ");
+  var word = parts[0];
+  if (WHITELIST.indexOf(word) < 0) {
+    return { err: word + " is not on the MQTT whitelist (ON, OFF, CLR, VSET, ILIM, SLEW, GET, PING). " +
+      "It stays local-only for safety." };
+  }
+  if (word === "VSET" || word === "ILIM" || word === "SLEW") {
+    var key = word.toLowerCase(), lim = LIMITS[key];
+    var v = parseFloat(String(parts[1] || "").replace(",", "."));
+    if (parts.length !== 2 || isNaN(v)) return { err: word + " needs one numeric value." };
+    if (v < lim.lo || v > lim.hi) {
+      return { err: word + " must be " + lim.lo + " to " + lim.hi + " " + lim.unit + "." };
+    }
+    return { cmd: word + " " + String(Math.round(v * 1000) / 1000) };
+  }
+  if (parts.length !== 1) return { err: word + " takes no argument." };
+  return { cmd: word };
+}
+
+function sendCommand(raw, opts) {
+  opts = opts || {};
+  var v = validateCommand(raw);
+  if (v.err) {
+    logLine("error", v.err);
+    setMsg(v.err);
+    if (opts.reply) $("termReply").textContent = v.err;
+    return false;
+  }
+  var cmd = v.cmd;
+  if (!canCommand()) {
+    var reason = commandBlockReason();
+    logLine("error", cmd + " not sent: " + reason);
+    setMsg(reason);
+    if (opts.reply) $("termReply").textContent = reason;
+    return false;
+  }
+  S.cmdSeq++;
+  var id = "web-" + Date.now().toString(36) + "-" + S.cmdSeq;
+  logLine("cmd", "> " + cmd + "  [" + id + "]" + (S.mode === "sim" ? "  (simulation)" : ""));
+  if (opts.reply) $("termReply").textContent = "Sent " + cmd + " — waiting for ack…";
+
+  if (S.mode === "sim") {
+    setTimeout(function () { simHandleCommand(cmd, id); }, 90);
+    return true;
+  }
+  S.pending[id] = { cmd: cmd, reply: !!opts.reply, timer: setTimeout(function () {
+    var d = S.dat, okState = d && ((cmd === "OFF" && d.st === 0) || (cmd === "ON" && d.st === 2));
+    delete S.pending[id];
+    var msg = okState ? cmd + " confirmed by telemetry [" + id + "]"
+      : "Timeout waiting ack for " + cmd + " [" + id + "]";
+    logLine(okState ? "ack" : "error", msg);
+    setMsg(msg);
+    if (opts.reply) $("termReply").textContent = msg;
+  }, 10000) };
+  S.mqttClient.publish(BASE_TOPIC + "/cmd", JSON.stringify({ id: id, cmd: cmd }),
+    { qos: 1, retain: false }, function (err) {
+      if (err) {
+        clearTimeout((S.pending[id] || {}).timer);
+        delete S.pending[id];
+        logLine("error", "Publish failed for " + cmd + ": " + err.message);
+      }
+    });
+  return true;
+}
+function sendMany(cmds, gapMs) {
+  cmds.forEach(function (c, i) {
+    setTimeout(function () { sendCommand(c); }, i * (gapMs || 350));
+  });
+}
+function onAck(obj) {
+  var p = S.pending[obj.id];
+  if (p) { clearTimeout(p.timer); delete S.pending[obj.id]; }
+  var line = "ack " + (obj.cmd || "?") + " -> " + (obj.result || "?") +
+    (obj.reply ? " : " + obj.reply : "") + "  [" + (obj.id || "?") + "]";
+  logLine(obj.result === "ok" ? "ack" : "error", line);
+  setMsg(line);
+  if (!p || p.reply) $("termReply").textContent = line;
+  if (obj.reply && obj.reply.indexOf("PAR,") === 0) parseParamsRaw(obj.reply);
+  /* Re-read active values after a setting change, like the desktop app. */
+  /* No automatic GET: extra MQTT traffic made the ESP session flap. */
+}
+
+/* control wiring */
+$("btnStart").addEventListener("click", function () { sendCommand("ON"); });
+$("btnStop").addEventListener("click", function () { sendCommand("OFF"); });
+$("btnOn").addEventListener("click", function () { sendCommand("ON"); });
+$("btnOff2").addEventListener("click", function () { sendCommand("OFF"); });
+$("btnClr").addEventListener("click", function () { sendCommand("CLR"); });
+$("btnClrBanner").addEventListener("click", function () { sendCommand("CLR"); });
+$("btnOff").addEventListener("click", function () { sendCommand("OFF"); });
+document.querySelectorAll(".quick-cmd").forEach(function (b) {
+  b.addEventListener("click", function () { sendCommand(b.dataset.cmd, { reply: true }); });
+});
+document.querySelectorAll(".apply-btn").forEach(function (b) {
+  b.addEventListener("click", function () { applySetting(b.dataset.key); });
+});
+Object.keys(LIMITS).forEach(function (key) {
+  $(LIMITS[key].input).addEventListener("keydown", function (e) {
+    if (e.key === "Enter") applySetting(key);
+  });
+});
+function applySetting(key) {
+  var lim = LIMITS[key];
+  var raw = $(lim.input).value.trim().replace(",", ".");
+  var hint = $(lim.hint);
+  var v = parseFloat(raw);
+  if (isNaN(v)) {
+    hint.textContent = "Not a number.";
+    hint.className = "hint err";
+    return;
+  }
+  if (v < lim.lo || v > lim.hi) {
+    hint.textContent = lim.cmd + " must be " + lim.lo + " to " + lim.hi + " " + lim.unit + ".";
+    hint.className = "hint err";
+    logLine("error", hint.textContent);
+    return;
+  }
+  if (sendCommand(lim.cmd + " " + v)) {
+    hint.textContent = "Sent: " + lim.cmd + " " + v + " " + lim.unit + " — waiting ack";
+    hint.className = "hint sent";
+  } else {
+    hint.textContent = commandBlockReason();
+    hint.className = "hint err";
+  }
+}
+
+/* Raspberry Pi preset: allowed subset only, two-step confirm */
+$("btnPi").addEventListener("click", function () {
+  if (!S.piArmed) {
+    S.piArmed = true;
+    $("btnPi").textContent = "Confirm: apply VSET 5.2 V + ILIM 5.5 A?";
+    $("piNote").textContent = "OVP, FREQ and gains are not sent (local-only). Click again to confirm.";
+    clearTimeout(S.piTimer);
+    S.piTimer = setTimeout(resetPi, 6000);
+    return;
+  }
+  resetPi();
+  sendMany(["VSET 5.2", "ILIM 5.5", "GET"], 400);
+  $("inVset").value = "5.2";
+  $("inIlim").value = "5.5";
+  $("piNote").textContent = "Preset subset sent: VSET 5.2 V, ILIM 5.5 A, GET. " +
+    "OVP 6.5 V / FREQ 100 kHz / gains remain local-only.";
+  logLine("cmd", "Raspberry Pi preset (web subset): VSET 5.2, ILIM 5.5, GET");
+});
+function resetPi() {
+  S.piArmed = false;
+  $("btnPi").textContent = "Raspberry Pi Preset";
+}
+
+/* terminal */
+function termSend() {
+  var v = $("termIn").value.trim();
+  if (!v) return;
+  S.termHist.push(v);
+  S.termPos = S.termHist.length;
+  $("termIn").value = "";
+  sendCommand(v, { reply: true });
+}
+$("btnTermSend").addEventListener("click", termSend);
+$("termIn").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") termSend();
+  else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    if (S.termPos > 0) { S.termPos--; $("termIn").value = S.termHist[S.termPos] || ""; }
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    if (S.termPos < S.termHist.length) {
+      S.termPos++;
+      $("termIn").value = S.termHist[S.termPos] || "";
+    }
+  }
+});
+
+/* keyboard: Ctrl+1..5 tabs, Esc OFF, F5 GET */
+document.addEventListener("keydown", function (e) {
+  if (document.body.classList.contains("locked")) return;   // sign-in screen: no shortcuts
+  if (e.ctrlKey && ["1", "2", "3", "4", "5"].indexOf(e.key) >= 0) {
+    e.preventDefault();
+    selectTab(TAB_KEYS[parseInt(e.key, 10) - 1]);
+  } else if (e.key === "Escape") {
+    if (canCommand()) sendCommand("OFF");
+    else { setMsg(commandBlockReason()); logLine("error", "Esc OFF not sent: " + commandBlockReason()); }
+  } else if (e.key === "F5") {
+    e.preventDefault();
+    if (canCommand()) sendCommand("GET", { reply: true });
+    else setMsg(commandBlockReason());
+  }
+});
+
+/* ---------------- record CSV ---------------- */
+$("btnRec").addEventListener("click", function () {
+  if (!S.recording) {
+    S.recording = true;
+    S.recRows = [];
+    $("btnRec").textContent = "Stop recording";
+    $("btnRec").classList.add("selected");
+    $("sbRec").innerHTML = "REC <b>0 rows</b>";
+    logLine("info", "Recording started (" + (S.mode === "sim" ? "simulation" : "MQTT") + ")");
+    setMsg("Recording telemetry…");
+  } else {
+    S.recording = false;
+    $("btnRec").textContent = "Record CSV";
+    $("btnRec").classList.remove("selected");
+    $("sbRec").textContent = "";
+    if (!S.recRows.length) {
+      setMsg("Recording stopped — no rows captured.");
+      logLine("info", "Recording stopped, no rows.");
+      return;
+    }
+    var head = "timestamp_iso,source,t_ms,state,mode,fault,vset_v,ilim_a,vin_v,vout_v," +
+      "ia_acs_a,vina_v,iina_a,pout_w,duty_pct";
+    download("buck-telemetry-" + (S.mode === "sim" ? "simulation-" : "") +
+      new Date().toISOString().replace(/[:.]/g, "-") + ".csv",
+      head + "\n" + S.recRows.join("\n") + "\n", "text/csv");
+    logLine("info", "Recording saved: " + S.recRows.length + " rows CSV.");
+    setMsg("Saved " + S.recRows.length + " rows to CSV.");
+  }
+});
+function download(name, text, type) {
+  var blob = new Blob([text], { type: type });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/* ---------------- log tools ---------------- */
+document.querySelectorAll(".log-filter").forEach(function (b) {
+  b.addEventListener("click", function () {
+    S.logFilter = b.dataset.f;
+    document.querySelectorAll(".log-filter").forEach(function (x) {
+      x.classList.toggle("selected", x === b);
+    });
+    renderLog();
+  });
+});
+$("btnLogClear").addEventListener("click", function () { S.log = []; renderLog(); });
+$("btnLogDl").addEventListener("click", function () {
+  download("buck-monitor-log.txt",
+    S.log.map(function (e) { return e.stamp + " [" + e.kind + "] " + e.text; }).join("\n") + "\n",
+    "text/plain");
+});
+$("btnLogCopy").addEventListener("click", function () {
+  var text = S.log.map(function (e) { return e.stamp + " [" + e.kind + "] " + e.text; }).join("\n");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { setMsg("Log copied."); },
+      function () { setMsg("Copy failed in this browser."); });
+  } else setMsg("Copy not available in this browser — use Download.");
+});
+
+/* ---------------- simulation ---------------- */
+function newSim() {
+  return {
+    vin: 12.3, rload: 5, vset: 5.2, ilim: 5.5, slew: 10,
+    state: 2, fault: 0, vo: 0, t0: performance.now(), timer: null
+  };
+}
+function simParamsRaw() {
+  var s = S.sim;
+  return "PAR,vset=" + s.vset + ",ilim=" + s.ilim + ",slew=" + s.slew +
+    ",freq=100000,ovp=6.5,uvlo=8.5,wdt=0,rate=100,kpv=1,kpi=0.8,kii=800,cff=1";
+}
+function simTick() {
+  var s = S.sim;
+  if (!s || !S.simOn || S.mode !== "sim") return;
+  var dt = 0.2;
+  var target = 0, mode = 0;
+  if (s.state === 2) {
+    var vCc = s.ilim * s.rload;
+    target = Math.min(s.vset, vCc);
+    mode = vCc < s.vset - 0.001 ? 1 : 0;
+    if (s.vin < 8.5) { s.state = 3; s.fault = 4; target = 0; }        // UVLO_IN
+    else if (s.vin > 21) { s.state = 3; s.fault = 5; target = 0; }    // OVP_IN
+  }
+  var maxStep = s.slew * dt;
+  var dv = Math.max(-maxStep, Math.min(maxStep, target - s.vo));
+  s.vo += dv + (s.state === 2 ? (Math.random() - 0.5) * 0.004 : 0);
+  if (s.state !== 2) s.vo = Math.max(0, s.vo - 2.5 * dt);
+  s.vo = Math.max(0, s.vo);
+  var io = s.rload >= 999 ? 0.002 : s.vo / s.rload;
+  var duty = s.state === 2 ? Math.max(0, Math.min(90, s.vo / s.vin * 100)) : 0;
+  var noise = function (a) { return (Math.random() - 0.5) * a; };
+  onTelemetry({
+    t: Math.round(performance.now() - s.t0), st: s.state, md: mode, flt: s.fault,
+    vs: s.vset, il: s.ilim, vi: s.vin + noise(0.02), vo: s.vo,
+    ia: Math.max(0, io + noise(0.012)), vn: Math.max(0, s.vo - 0.008),
+    iina: Math.max(0, io * 0.995 + noise(0.004)),
+    po: s.vo * io, du: duty
+  }, "simulation");
+  $("simInfo").textContent = "· R = " + (s.rload >= 999 ? "open" : s.rload.toFixed(2) + " Ω") +
+    " · Vin " + s.vin.toFixed(1) + " V";
+}
+function simStart() {
+  if (!S.sim) S.sim = newSim();
+  S.simOn = true;
+  parseParamsRaw(simParamsRaw());
+  clearInterval(S.sim.timer);
+  S.sim.timer = setInterval(simTick, 200);
+  simTick();
+  refreshGating();
+}
+function simStop() {
+  S.simOn = false;
+  if (S.sim) clearInterval(S.sim.timer);
+  refreshGating();
+  updateDiag();
+  drawCharts();
+}
+function simHandleCommand(cmd, id) {
+  var s = S.sim, reply = "OK " + cmd, result = "ok";
+  var parts = cmd.split(" ");
+  if (cmd === "ON") {
+    if (s.fault) { result = "err"; reply = "ERR fault active, CLR first"; }
+    else if (s.vin < 8.5) { result = "err"; reply = "ERR Vin below UVLO"; }
+    else { s.state = 2; }
+  } else if (cmd === "OFF") {
+    if (s.state !== 3) s.state = 0;
+  } else if (cmd === "CLR") {
+    s.fault = 0; if (s.state === 3) s.state = 0;
+  } else if (parts[0] === "VSET") { s.vset = parseFloat(parts[1]); }
+  else if (parts[0] === "ILIM") { s.ilim = parseFloat(parts[1]); }
+  else if (parts[0] === "SLEW") { s.slew = parseFloat(parts[1]); }
+  else if (cmd === "GET") { reply = simParamsRaw(); }
+  else if (cmd === "PING") { reply = "PONG"; }
+  onAck({ id: id, cmd: cmd, result: result, reply: reply });
+  simTick();
+}
+document.querySelectorAll(".sim-load").forEach(function (b) {
+  b.addEventListener("click", function () {
+    S.sim.rload = parseFloat(b.dataset.ohm);
+    document.querySelectorAll(".sim-load").forEach(function (x) {
+      x.classList.toggle("sel", x === b);
+    });
+    logLine("info", "Simulation load = " + (S.sim.rload >= 999 ? "open" : S.sim.rload + " Ω"));
+    simTick();
+  });
+});
+document.querySelectorAll(".sim-amps").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var a = parseFloat(b.dataset.a);
+    S.sim.rload = (S.sim.vset > 0.5 ? S.sim.vset : 5) / a;
+    document.querySelectorAll(".sim-load").forEach(function (x) { x.classList.remove("sel"); });
+    logLine("info", "Simulation load set for " + a + " A at VSET (R = " + S.sim.rload.toFixed(2) + " Ω)");
+    simTick();
+  });
+});
+document.querySelectorAll(".sim-vin").forEach(function (b) {
+  b.addEventListener("click", function () {
+    S.sim.vin = parseFloat(b.dataset.v);
+    document.querySelectorAll(".sim-vin").forEach(function (x) {
+      x.classList.toggle("sel", x === b);
+    });
+    logLine("info", "Simulation Vin = " + S.sim.vin + " V");
+    simTick();
+  });
+});
+
+/* simulated scope trace (simulation mode only, labelled) */
+function drawScope() {
+  var cv = $("scopeCanvas");
+  if (!cv || S.mode !== "sim") return;
+  var s = setupCanvas(cv);
+  if (!s) return;
+  var ctx = s.ctx, W = s.w, H = s.h;
+  var padL = 46, padR = 10, padT = 10, padB = 22, pw = W - padL - padR, ph = H - padT - padB;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "11px Bahnschrift, 'Segoe UI', system-ui, sans-serif";
+  var d = S.dat;
+  var vo = d ? d.vo : 0, duty = d ? d.du : 0, running = d && d.st === 2;
+  var ripple = running ? Math.max(0.01, vo * 0.012) : 0;
+  var lo = Math.max(0, vo - Math.max(0.15, ripple * 4)), hi = vo + Math.max(0.15, ripple * 4);
+  var nt = niceTicks(lo, hi, 4);
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  nt.ticks.forEach(function (v) {
+    var y = padT + (hi - v) / (hi - lo) * ph;
+    ctx.strokeStyle = cssVar("--grid");
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+    ctx.fillStyle = cssVar("--muted");
+    ctx.fillText(v.toFixed(2), padL - 6, y);
+  });
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (var i = 0; i <= 4; i++) {
+    var x = padL + pw * i / 4;
+    ctx.strokeStyle = cssVar("--grid");
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+    ctx.fillStyle = cssVar("--muted");
+    ctx.fillText((i * 10) + " µs", x, padT + ph + 4);
+  }
+  ctx.strokeStyle = cssVar("--line"); ctx.strokeRect(padL, padT, pw, ph);
+  /* duty square wave, 4 switching periods across 40 µs (100 kHz) */
+  ctx.strokeStyle = cssVar("--s1"); ctx.lineWidth = 1.6; ctx.beginPath();
+  for (var px = 0; px <= pw; px += 2) {
+    var phz = (px / pw * 4) % 1;
+    var on = running && phz * 100 < duty;
+    var y = padT + ph * (on ? 0.78 : 0.94);
+    if (px === 0) ctx.moveTo(padL + px, y); else ctx.lineTo(padL + px, y);
+  }
+  ctx.stroke();
+  /* Vo ripple triangle */
+  ctx.strokeStyle = cssVar("--accent-ink"); ctx.lineWidth = 2; ctx.beginPath();
+  for (var qx = 0; qx <= pw; qx += 2) {
+    var q = (qx / pw * 4) % 1;
+    var tri = q < duty / 100 ? (duty ? q / (duty / 100) : 0)
+                             : 1 - (q - duty / 100) / Math.max(0.01, 1 - duty / 100);
+    var v = vo + (tri - 0.5) * ripple;
+    var yy = padT + (hi - v) / (hi - lo) * ph;
+    if (qx === 0) ctx.moveTo(padL + qx, yy); else ctx.lineTo(padL + qx, yy);
+  }
+  ctx.stroke();
+  ctx.fillStyle = cssVar("--accent");
+  ctx.fillRect(padL + pw - 150, padT + 6, 144, 18);
+  ctx.fillStyle = cssVar("--on-accent");
+  ctx.font = "700 11px Bahnschrift, 'Segoe UI', system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.fillText("SIMULATED TRACE", padL + pw - 78, padT + 15);
+  $("scopeReadout").textContent = "Vo " + fmt(vo, 3) + " V · ripple ≈ " +
+    fmt(ripple * 1000, 0) + " mVpp · duty " + fmt(duty, 1) + " % · 100 kHz";
+}
+
+/* ---------------- MQTT transport ---------------- */
+function mqttConnect() {
+  var url = $("brokerUrl").value.trim();
+  var user = $("mqttUser").value.trim();
+  var pass = $("mqttPass").value;
+  if (!/^wss?:\/\//.test(url)) {
+    $("loginForm").querySelector("details").open = true;
+    return connFail("Broker URL must start with wss:// (EMQX WebSocket TLS, port 8084).", "brokerUrl");
+  }
+  if (!user) return connFail("Enter the username.", "mqttUser");
+  if (!pass) return connFail("Enter the password.", "mqttPass");
+  if (typeof mqtt === "undefined") {
+    return connFail("MQTT library did not load (no internet?). Simulation still works.");
+  }
+  S.lastMqttErr = "";
+  S.mqttIntent = true;
+  S.brokerState = "connecting";
+  S.espAvail = "unknown";
+  refreshGating();
+  logLine("conn", "Connecting to broker " + url + " as " + user + " …");
+  var clientId = "buck-web-" + Math.random().toString(16).slice(2, 10) + "-" + Date.now().toString(36);
+  var client = mqtt.connect(url, {
+    username: user,
+    password: pass,
+    clientId: clientId,
+    clean: true,
+    keepalive: 30,
+    connectTimeout: 10000,
+    reconnectPeriod: 0,          // manual reconnect with backoff below
+    protocolVersion: 4
+  });
+  S.mqttClient = client;
+
+  client.on("connect", function () {
+    if (S.mqttClient !== client) return;
+    if (!S.loggedIn) {
+      S.loggedIn = true;
+      hideLogin();
+      logLine("conn", "Signed in as " + user + ".");
+    }
+    S.brokerState = "connected";
+    S.reconnectDelay = 1000;
+    logLine("conn", "Broker connected. Subscribing " + BASE_TOPIC + "/# …");
+    ["telemetry", "status", "event", "params", "ack", "availability"].forEach(function (t) {
+      client.subscribe(BASE_TOPIC + "/" + t, { qos: t === "telemetry" ? 0 : 1 }, function (err) {
+        if (err) logLine("error", "Subscribe failed for " + t + ": " + err.message);
+      });
+    });
+    refreshGating();
+    updateDiag();
+    setMsg("Broker connected — waiting for ESP32 availability…");
+  });
+  client.on("message", function (topic, payload) {
+    if (S.mqttClient !== client) return;
+    var text = payload.toString();
+    var kind = topic.slice(BASE_TOPIC.length + 1);
+    try {
+      if (kind === "telemetry") {
+        var j = JSON.parse(text);
+        onTelemetry({
+          t: j.t, st: j.st, md: j.md, flt: j.flt, vs: j.vs, il: j.il,
+          vi: j.vi, vo: j.vo, ia: j.ia, vn: j.vn, iina: j["in"], po: j.po, du: j.du
+        }, "mqtt");
+      } else if (kind === "availability") {
+        S.espAvail = text.trim() === "online" ? "online" : "offline";
+        /* availability flapping is shown in header/diagnostics, not spammed to log */
+        setMsg(S.espAvail === "online" ? "ESP32 online." : "ESP32 offline (Last Will).");
+        refreshGating(); updateDiag();
+      } else if (kind === "status") {
+        onStatusJson(JSON.parse(text));
+      } else if (kind === "event") {
+        onEventRaw(JSON.parse(text).raw || text);
+      } else if (kind === "params") {
+        if (parseParamsRaw(JSON.parse(text).raw || "")) {
+          /* PAR is routine; do not spam log */
+        }
+      } else if (kind === "ack") {
+        onAck(JSON.parse(text));
+      }
+    } catch (err) {
+      logLine("error", "Bad " + kind + " payload: " + err.message);
+    }
+  });
+  client.on("error", function (err) {
+    if (S.mqttClient !== client) return;
+    S.lastMqttErr = err.message || String(err);
+    logLine("error", "MQTT error: " + S.lastMqttErr);
+    // CONNACK 4 = bad username/password, 5 = not authorized: retrying cannot help.
+    if (err.code === 4 || err.code === 5 || /bad user|password|not authori/i.test(S.lastMqttErr)) {
+      mqttDisconnect(true);
+      signOutTo("Wrong username or password.");
+    }
+  });
+  client.on("close", function () {
+    if (S.mqttClient !== client) return;
+    S.mqttClient = null;
+    if (!S.loggedIn) {
+      // First connect from the sign-in screen failed: report it there, no retry loop.
+      mqttDisconnect(false);
+      loginError("Cannot reach the broker" + (S.lastMqttErr ? " (" + S.lastMqttErr + ")" : "") +
+        ". Check the internet connection or the broker URL.");
+      return;
+    }
+    if (S.mqttIntent) {
+      S.brokerState = "reconnecting";
+      var delay = S.reconnectDelay;
+      S.reconnectDelay = Math.min(30000, S.reconnectDelay * 2);
+      logLine("conn", "Broker connection closed — reconnecting in " + (delay / 1000) + " s…");
+      refreshGating(); updateDiag();
+      clearTimeout(S.reconnectTimer);
+      S.reconnectTimer = setTimeout(function () {
+        if (S.mqttIntent && S.mode === "mqtt") mqttConnect();
+      }, delay);
+    } else {
+      S.brokerState = "off";
+      refreshGating(); updateDiag();
+    }
+  });
+}
+function mqttDisconnect(clearPassword) {
+  S.mqttIntent = false;
+  clearTimeout(S.reconnectTimer);
+  if (S.mqttClient) {
+    var c = S.mqttClient;
+    S.mqttClient = null;
+    c.end(true);
+  }
+  S.brokerState = "off";
+  S.espAvail = "unknown";
+  if (clearPassword) $("mqttPass").value = "";
+  refreshGating();
+  updateDiag();
+}
+
+/* ---------------- mode switching / connect button ---------------- */
+function resetSessionData() {
+  S.dat = null; S.hist = []; S.params = {}; S.paramsRaw = "";
+  S.status = null; S.lastEvent = ""; S.hoverTs = null;
+  Object.keys(S.pending).forEach(function (id) { clearTimeout(S.pending[id].timer); });
+  S.pending = {};
+  ["kVout", "kIout", "kPout", "kVin", "kDuty"].forEach(function (id) { $(id).textContent = "--"; });
+  $("kState").textContent = "--";
+  $("kStateSub").textContent = "Mode --";
+  $("kVoutSub").textContent = "setpoint --";
+  $("kIoutSub").textContent = "INA -- · ACS -- · ILIM --";
+  $("faultBanner").classList.remove("show");
+  $("scopeEvent").textContent = "No event received yet.";
+  $("calEvent").textContent = "No event received yet.";
+  $("scopeStatus").textContent = "No status received yet.";
+  renderParams(); renderLocalFields(); updateDiag(); drawCharts();
+}
+/* ---------------- sign-in screen ---------------- */
+function setLoginBusy(busy) {
+  S.loginPending = busy;
+  $("btnLogin").disabled = busy;
+  $("btnSimLogin").disabled = busy;
+  $("btnLogin").textContent = busy ? "Connecting…" : "Sign in";
+}
+function loginError(msg) {
+  setLoginBusy(false);
+  $("loginErr").textContent = msg;
+  $("loginErr").classList.add("show");
+}
+function showLogin(msg) {
+  document.body.classList.add("locked");
+  setLoginBusy(false);
+  if (msg) loginError(msg); else $("loginErr").classList.remove("show");
+  $("mqttPass").focus();
+}
+function hideLogin() {
+  setLoginBusy(false);
+  $("loginErr").classList.remove("show");
+  document.body.classList.remove("locked");
+}
+/* Validation or connect failure: on the sign-in screen, show it there. */
+function connFail(msg, focusId) {
+  logLine("error", msg);
+  setMsg(msg);
+  if (document.body.classList.contains("locked")) {
+    loginError(msg);
+    if (focusId) $(focusId).focus();
+  }
+}
+/* Leave the dashboard and return to sign-in (MQTT already disconnected). */
+function signOutTo(msg) {
+  S.loggedIn = false;
+  resetSessionData();
+  refreshGating();
+  showLogin(msg);
+}
+$("loginForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+  if (S.loginPending) return;
+  $("loginErr").classList.remove("show");
+  setLoginBusy(true);
+  mqttConnect();
+  if (!S.mqttIntent) setLoginBusy(false);   // validation failed before connecting
+});
+$("btnSimLogin").addEventListener("click", function () {
+  S.mode = "sim";
+  document.body.classList.add("sim");
+  resetSessionData();
+  S.sim = newSim();
+  simStart();
+  hideLogin();
+  logLine("conn", "Simulation mode — generated locally, not hardware data.");
+  setMsg("SIMULATION — no hardware connected");
+  refreshGating();
+});
+$("btnConn").addEventListener("click", function () {
+  if (S.mode === "sim") {
+    simStop();
+    S.mode = "mqtt";
+    document.body.classList.remove("sim");
+    logLine("conn", "Simulation closed.");
+    signOutTo();
+    return;
+  }
+  mqttDisconnect(true);
+  logLine("conn", "Signed out. Password cleared.");
+  setMsg("Signed out.");
+  signOutTo();
+});
+
+/* ---------------- slow tick: age, rate, diagnostics ---------------- */
+setInterval(function () {
+  var now = performance.now();
+  var elapsed = (now - S.datCountAt) / 1000;
+  if (elapsed >= 2) {
+    S.datRate = S.datCount / elapsed;
+    S.datCount = 0; S.datCountAt = now;
+  }
+  if (S.dat) {
+    var age = (now - S.lastDatAt) / 1000;
+    $("sbAge").innerHTML = "Telemetry <b>" + fmt(age, 1) + " s old</b>";
+  } else {
+    $("sbAge").innerHTML = "Telemetry <b>--</b>";
+  }
+  $("sbRate").innerHTML = "Rate <b>" + (S.dat ? fmt(S.datRate, 1) + " Hz" : "--") + "</b>";
+  updateDiag();
+  if (S.dat && (now - S.lastDatAt) > 2500) drawCharts();
+}, 1000);
+
+/* ---------------- init ---------------- */
+renderLocalFields();
+renderLog();
+logLine("conn", "Dashboard Smart Buck Converter — sign in with the dashboard-buck01 password, or open the simulation.");
+logLine("info", "Whitelist: ON, OFF, CLR, VSET, ILIM, SLEW, GET, PING. STM32 remains gatekeeper.");
+updateDiag();
+refreshGating();
+drawCharts();
+$("mqttPass").focus();
+</script>
+</body>
+</html>
