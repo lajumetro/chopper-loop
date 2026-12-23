@@ -1,0 +1,7 @@
+file,vset_v,vin_multimeter_v,vout_multimeter_v,hambatan_terukur_ohm,multimeter
+Validasi_1_3V3_17R8.csv,3.3,12.29,3.280,17.8,Sanwa CD800a
+Validasi_2_5V_17R8.csv,5,12.28,5.00,17.8,Sanwa CD800a
+Validasi_3_7V_17R8.csv,7,12.26,7.00,17.8,Sanwa CD800a
+Validasi_4_5V_9R6.csv,5,12.26,4.99,9.6,Sanwa CD800a
+Validasi_5_5V_4R55.csv,5,12.23,4.96,4.1; 4.5; 4.6; 4.8,Sanwa CD800a
+Validasi_6_5V_4R55_ulang.csv,5,12.23,4.96,4.1; 4.5; 4.6; 4.8,Sanwa CD800a

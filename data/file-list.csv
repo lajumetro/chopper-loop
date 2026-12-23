@@ -1,0 +1,78 @@
+file,original_name
+01-line-variation/Vin_11V_beban_5ohm.csv,11V_Vintelemetry_20261220_194158.csv
+01-line-variation/Vin_12V_beban_5ohm.csv,12V_telemetry_20261220_195137.csv
+01-line-variation/Vin_13V_beban_5ohm.csv,13V_telemetry_20261220_195634.csv
+01-line-variation/Vin_14V_beban_5ohm.csv,14V_telemetry_20261220_195740.csv
+01-line-variation/Vin_15V_beban_5ohm.csv,15V_3telemetry_20261220_200631.csv
+01-line-variation/Vin_16V_beban_5ohm.csv,16V_2telemetry_20261220_202615.csv
+01-line-variation/Vin_17V_beban_5ohm.csv,17V_telemetry_20261220_202849.csv
+01-line-variation/Vin_18V_beban_5ohm.csv,18V_telemetry_20261220_202937.csv
+02-load-variation/Beban_20R00ohm_5V.csv,20Ohm_telemetry_20261220_203828.csv
+02-load-variation/Beban_10R00ohm_5V.csv,10Ohm_telemetry_20261220_204031.csv
+02-load-variation/Beban_05R00ohm_5V.csv,5Ohm_telemetry_20261220_204453.csv
+02-load-variation/Beban_03R33ohm_5V.csv,Series3telemetry_20261220_205428.csv
+03-setpoint-variation/Setpoint_03_30V_beban_20ohm.csv,3V3telemetry_20261220_210534.csv
+03-setpoint-variation/Setpoint_04_00V_beban_20ohm.csv,4Vtelemetry_20261220_210817.csv
+03-setpoint-variation/Setpoint_04_50V_beban_20ohm.csv,telemetry_20261220_211144.csv
+03-setpoint-variation/Setpoint_05_00V_beban_20ohm.csv,telemetry_20261220_211353.csv
+03-setpoint-variation/Setpoint_05_20V_beban_20ohm.csv,telemetry_20261220_211934.csv
+03-setpoint-variation/Setpoint_06_00V_beban_20ohm.csv,telemetry_20261220_212046.csv
+03-setpoint-variation/Setpoint_07_00V_beban_20ohm.csv,telemetry_20261220_212231.csv
+03-setpoint-variation/Setpoint_08_00V_beban_20ohm.csv,telemetry_20261220_212358.csv
+03-setpoint-variation/Setpoint_09_00V_beban_20ohm.csv,telemetry_20261220_212603.csv
+03-setpoint-variation/Setpoint_10_00V_beban_20ohm.csv,telemetry_20261220_212814.csv
+04-simulation/Simulasi_A_step_setpoint_10ohm.csv,dibuat dari simulasi
+04-simulation/Simulasi_A_step_setpoint_5ohm.csv,dibuat dari simulasi
+04-simulation/Simulasi_A_beban_0A5_ke_1A5.csv,dibuat dari simulasi
+04-simulation/Simulasi_A_beban_1A5_ke_0A5.csv,dibuat dari simulasi
+04-simulation/Simulasi_A_beban_0A5_ke_1A5_C-20persen_ESR_0R05.csv,dibuat dari simulasi
+04-simulation/Simulasi_B_step_setpoint_10ohm.csv,dibuat dari simulasi
+04-simulation/Simulasi_B_step_setpoint_5ohm.csv,dibuat dari simulasi
+04-simulation/Simulasi_B_beban_0A5_ke_1A5.csv,dibuat dari simulasi
+04-simulation/Simulasi_B_beban_1A5_ke_0A5.csv,dibuat dari simulasi
+04-simulation/Simulasi_B_beban_0A5_ke_1A5_C-20persen_ESR_0R05.csv,dibuat dari simulasi
+05-identification/10ohm/ident_average.csv,ident_average.csv
+05-identification/10ohm/ident_plot.png,ident_plot.png
+05-identification/10ohm/ident_result.json,ident_result.json
+05-identification/10ohm/ident_result.txt,ident_result.txt
+05-identification/10ohm/step_01_up.csv,step_01_up.csv
+05-identification/10ohm/step_02_down.csv,step_02_down.csv
+05-identification/10ohm/step_03_up.csv,step_03_up.csv
+05-identification/10ohm/step_04_down.csv,step_04_down.csv
+05-identification/10ohm/step_05_up.csv,step_05_up.csv
+05-identification/10ohm/step_06_down.csv,step_06_down.csv
+05-identification/10ohm/step_07_up.csv,step_07_up.csv
+05-identification/10ohm/step_08_down.csv,step_08_down.csv
+05-identification/10ohm/step_09_up.csv,step_09_up.csv
+05-identification/10ohm/step_10_down.csv,step_10_down.csv
+05-identification/5ohm/ident_average.csv,ident_average.csv
+05-identification/5ohm/ident_plot.png,ident_plot.png
+05-identification/5ohm/ident_result.json,ident_result.json
+05-identification/5ohm/ident_result.txt,ident_result.txt
+05-identification/5ohm/step_01_up.csv,step_01_up.csv
+05-identification/5ohm/step_02_down.csv,step_02_down.csv
+05-identification/5ohm/step_03_up.csv,step_03_up.csv
+05-identification/5ohm/step_04_down.csv,step_04_down.csv
+05-identification/5ohm/step_05_up.csv,step_05_up.csv
+05-identification/5ohm/step_06_down.csv,step_06_down.csv
+05-identification/5ohm/step_07_up.csv,step_07_up.csv
+05-identification/5ohm/step_08_down.csv,step_08_down.csv
+05-identification/5ohm/step_09_up.csv,step_09_up.csv
+05-identification/5ohm/step_10_down.csv,step_10_down.csv
+06-multimeter-validation/Validasi_1_3V3_17R8.csv,telemetry_20261222_133507.csv
+06-multimeter-validation/Validasi_2_5V_17R8.csv,telemetry_20261222_133856.csv
+06-multimeter-validation/Validasi_3_7V_17R8.csv,telemetry_20261222_134102.csv
+06-multimeter-validation/Validasi_4_5V_9R6.csv,telemetry_20261222_134315.csv
+06-multimeter-validation/Validasi_5_5V_4R55.csv,telemetry_20261222_134514.csv
+06-multimeter-validation/Validasi_6_5V_4R55_ulang.csv,telemetry_20261222_134951.csv
+07-real-loads/Powerbank_5V2.csv,telemetry_20261222_104428.csv
+07-real-loads/Powerbank_5V.csv,telemetry_20261222_111133.csv
+07-real-loads/Ponsel_5V2_rekaman_1.csv,telemetry_20261222_111435.csv
+07-real-loads/Ponsel_5V2_rekaman_2.csv,telemetry_20261222_111806.csv
+08-iot/IoT_IDLE_10_menit.csv,soak10.csv
+08-iot/IoT_RUN_beban_ponsel_7_menit.csv,run_hp.csv
+08-iot/IoT_uji_ESP_dicabut.csv,lwt.csv
+00-summary/ringkasan-data-utama.md,ringkasan-data-utama.md
+00-summary/ringkasan-variasi-beban.csv,ringkasan-variasi-beban.csv
+00-summary/ringkasan-variasi-setpoint.csv,ringkasan-variasi-setpoint.csv
+00-summary/ringkasan-variasi-vin.csv,ringkasan-variasi-vin.csv

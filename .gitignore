@@ -43,3 +43,7 @@ desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# Local GUI captures (one sample is tracked)
+gui/captures/*
+!gui/captures/fault_20261204_015052.csv
