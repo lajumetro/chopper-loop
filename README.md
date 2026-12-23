@@ -5,7 +5,7 @@ A 12 V to 5 V buck converter with digital cascade control on an STM32F411, a des
 [Results](#test-results) · [Control](#control-design) · [Desktop GUI](#desktop-gui) · [Web dashboard](#web-dashboard) · [Hardware](#hardware) · [Documentation](#documentation)
 
 <p align="center">
-  <img src="docs/img/board.jpg" alt="Assembled buck converter board" width="640">
+  <img src="docs/img/hardware_3d_iso.png" alt="3D render of the buck converter board" width="720">
 </p>
 
 The converter uses the same inductor and output capacitor values as the common XL4015 module (47 µH, 220 µF), but replaces the control IC with a microcontroller. An outer loop regulates the output voltage and an inner loop regulates the inductor current, both computed at 20 kHz.
