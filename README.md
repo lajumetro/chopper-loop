@@ -1,138 +1,151 @@
 # Closed-Loop Buck Converter
 
-Asynchronous buck converter built around **the same L and C as the XL4015 module** (47 uH,
-220 uF), replacing the dedicated control IC with a microcontroller running cascaded digital
-control (an inner current loop inside an outer voltage loop) at 20 kHz. Target application:
-**powering a Raspberry Pi at 5 V up to 5 A** from a 12 V supply. This package also includes
-a WiFi bridge and a desktop GUI for monitoring, tuning, calibration, and step-response testing.
+A 12 V to 5 V buck converter with digital cascade control on an STM32F411, a desktop GUI, and a web dashboard over MQTT.
 
-![Buck Monitor GUI, Monitor tab](docs/img/gui_monitor.png)
+[Results](#test-results) · [Control](#control-design) · [Desktop GUI](#desktop-gui) · [Web dashboard](#web-dashboard) · [Hardware](#hardware) · [Documentation](#documentation)
 
-| | |
+<p align="center">
+  <img src="docs/img/board.jpg" alt="Assembled buck converter board" width="640">
+</p>
+
+The converter uses the same inductor and output capacitor values as the common XL4015 module (47 µH, 220 µF), but replaces the control IC with a microcontroller. An outer loop regulates the output voltage and an inner loop regulates the inductor current, both computed at 20 kHz.
+
+Developed as a project-based learning assignment in Power Electronics at the Vocational College, Universitas Gadjah Mada.
+
+## Specifications
+
+| Parameter | Value |
 |---|---|
-| Input | 11.5 to 21 V (default UVLO 10 V, input OVP 21 V for IR2113 VCC) |
-| Output | 0 to 12 V, ILIM 0.1 to 6 A, automatic CV/CC mode |
-| Power stage | STP65NF06 high-side MOSFET (IR2113 + bootstrap), MBR2045CT catch diode, L1 47 uH, C1 220 uF |
-| Sensing | STM32 ADC for Vin/Vo, ACS712-20A for iL, INA219 (10 mohm shunt) as independent reference |
-| Control | 20 kHz cascaded average-current-mode (voltage loop -> current reference clamped to ILIM -> current loop), load-current estimation via C dVo/dt, Vo and Vin feed-forward; PWM 10 to 100 kHz (default 100) |
-| Protection | Peak OCP via ADC analog watchdog (SD asserted in ISR, ~8 us latency), average OCP, output/input OVP, UVLO, stall, bootstrap, sensor mismatch, comm watchdog, IWDG |
-| Interfaces | USB CDC, checksummed UART to ESP32-C3, web dashboard + Server-Sent Events, MQTT over TLS |
+| Input voltage | 11.5 to 21 V design range, tested from 11 to 18 V |
+| Output voltage | Adjustable up to 12 V, tested from 3.3 to 10 V |
+| Output current | Tested up to 1.53 A, 5 A design target checked in simulation |
+| Switching frequency | 100 kHz |
+| Control loop | 20 kHz cascade PI, automatic constant-voltage and constant-current modes |
+| Power stage | STP65NF06 MOSFET, MBR2045CT diode, IR2113 gate driver |
+| Sensing | Resistor dividers (Vin, Vout), ACS712 (inductor current), INA219 (monitoring) |
+| Protection | Overcurrent, input and output overvoltage, undervoltage lockout, sensor mismatch, watchdog |
+| Interfaces | USB serial, Wi-Fi, MQTT over TLS |
 
-> **Status:** firmware 1.4, ESP bridge, and GUI 2.0 compile cleanly and pass all automated
-> tests (simulation and firmware-in-the-loop), but **have not yet been flashed to the board**.
-> Hardware was last tested with firmware 1.1. MQTT support was added to the ESP bridge on
-> 2026-12-20 and runs on hardware over a campus WiFi access point (2026-12-21). See [PROGRESS.md](PROGRESS.md) for the
-> bring-up sequence and [docs/MQTT.md](docs/MQTT.md) for EMQX Cloud setup.
+## System overview
 
-## Architecture
+<p align="center">
+  <img src="docs/img/electronic_diagram.png" alt="Block diagram of the power path, sensors, controllers and user interfaces" width="820">
+</p>
 
-```
-              USB CDC (plain text)                 UART 115200, <line>*HH
-   PC  <------------------------------>  STM32F411  <-------------------->  ESP32-C3
- Buck Monitor                           buck_ctrl.ino                      esp_bridge.ino
-  (Tkinter)    <----- HTTP /cmd + SSE /events (WiFi) -------------------->  web dashboard
-                                            |
-                         TIM1 PWM PA8 -> IR2113 -> Q2 -> L1/C1 -> load
-                         ADC1 + DMA (Vo, iL, Vin), INA219 (I2C)
-```
+- **STM32F411** runs all control and protection. It does not depend on the network.
+- **ESP32-C3** forwards telemetry and a limited set of commands between the STM32 and the network.
+- **Desktop GUI** connects over USB or Wi-Fi. The **web dashboard** connects through an MQTT broker.
 
-- **The STM32 owns all control and protection.** The ESP only forwards whitelisted commands
-  and broadcasts telemetry. Even if the ESP crashes or sends garbage, checksum framing rejects
-  it and the converter keeps running safely.
-- Protocol source of truth: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+## Test results
 
-## Control Design
+Measured on the board on 20 and 22 December 2026. The recordings are in [`data/`](data/README.md).
 
-With L and C locked, one physical limit governs everything: during a load step dI, the 220 uF
-capacitor supplies the current deficit until the controller reacts
-(dV ~ dI x t_react / C, roughly 1 V per 100 us at 2 A). A Raspberry Pi flags undervoltage
-below ~4.63 V. Firmware 1.3 (voltage PI at 4 kHz) reacted in ~1 ms, so a Pi load step
-dropped Vo down to 3.2 V.
+| Test | Condition | Result |
+|---|---|---|
+| Step response | 5 V, 10 Ω | Rise time 0.46 ms, overshoot 4.4%, settling time 1.5 ms |
+| Closed-loop bandwidth | 5 V, 10 Ω | 647 Hz |
+| Simulation compared with board | Setpoint step, 10 Ω | 86.6% fit |
+| Line regulation | 11 to 18 V input, 5 Ω | 17.8 mV/V (ADC), 21.2 mV/V (INA219) |
+| Load regulation | 0.26 to 1.53 A at 5 V | 41.5 mV/A (ADC), 65.8 mV/A (INA219) |
+| Setpoint error | 3.3 to 10 V, 20 Ω | At most 0.67% (ADC), 0.40% (INA219) |
+| Efficiency at 5 V | 20 Ω to 3.33 Ω | 75.2% to 91.3% |
+| Efficiency at 10 V | 20 Ω | 95.8% |
 
-Firmware 1.4 uses **cascaded average-current-mode control at 20 kHz**. Load steps are detected
-via C dVo/dt within a single tick (50 us), the current loop immediately ramps up iL, and
-current limiting is built directly into the structure (current reference clamped to ILIM;
-short circuits are held safely in CC).
+Efficiency covers the power stage, gate driver, indicator LED and dividers. The microcontrollers and sensors were powered from USB and are not included. Regulation is the largest minus the smallest output voltage, divided by the tested range.
 
-![v1.3 vs v1.4 on Raspberry Pi load profile](docs/img/kontrol_v13_vs_v14_pi.png)
+**Load variation at 5 V**
 
-| Pi Profile (VSET 5.2 V, ILIM 5.5 A) | v1.3 @ 40 kHz | v1.3 @ 100 kHz | **v1.4 @ 100 kHz** |
-|---|---|---|---|
-| 0.4 -> 2.5 A, Vmin | 3.23 V | 4.58 V | **4.76 V** |
-| 2.5 -> 0.4 A, Vmax | 6.58 V | 6.10 V | **5.68 V** |
-| 0.4 -> 5.0 A | Vmin 2.51 V | OCP trip | **Vmin 4.30 V, no fault** |
-| Settling time (+-0.1 V) | ~25 ms | ~5 ms | **0.6–3.4 ms** |
+![Output voltage and efficiency against load current](docs/img/result_load.png)
 
-The curves above come from the **actual** `ctrlISR()` implementations of both versions running
-in the firmware-in-the-loop harness, not a separate simplified simulation. Design rationale,
-component-tolerance corner tests (C, ESR, L +-20 %), and remaining limitations are documented
-in [docs/KONTROL.md](docs/KONTROL.md). Board readiness for continuous 5 A operation (input
-capacitor, inductor, PCB traces, cooling) is covered in [docs/HARDWARE_5A.md](docs/HARDWARE_5A.md).
+**Step response at 10 Ω**
 
-## GUI (Buck Monitor 2.0)
+<p align="center">
+  <img src="docs/img/result_step.png" alt="Measured step response with first-order model" width="640">
+</p>
 
-```
+## Control design
+
+The outer voltage loop sets a target for the inductor current, limited to the configured current limit. The inner current loop then adjusts the duty cycle. The gains follow from the component values and the chosen loop speeds:
+
+| Gain | Value | Basis |
+|---|---|---|
+| Current loop, proportional | 0.8 | 2π × 2.7 kHz × 47 µH |
+| Current loop, integral | 800 | 2π × 160 Hz × 0.8 |
+| Voltage loop, proportional | 1.0 | 2π × 720 Hz × 220 µF |
+
+Candidate gains were compared by running the actual firmware control code against a converter model. Set B responds faster but keeps oscillating when the capacitor is 20% below nominal with low ESR, so set A is used.
+
+![Simulated load step for two gain sets](docs/img/result_simulation.png)
+
+See [KONTROL.md](docs/KONTROL.md) for the full design and tolerance tests.
+
+## Desktop GUI
+
+![Buck Monitor, Monitor tab](docs/img/gui_monitor.png)
+
+Requires Python 3. Simulation mode works without any hardware.
+
+```bash
 pip install pyserial matplotlib
-python gui/buck_monitor.py            # choose USB / WiFi / Simulation in the header
-python gui/buck_monitor.py --sim      # launch directly into simulator, no board needed
-python gui/tools/install_shortcut.py  # Windows: shortcut with icon on Desktop + Start Menu
+python gui/buck_monitor.py --sim   # simulation
+python gui/buck_monitor.py         # choose USB or Wi-Fi in the header
 ```
 
-**Simulation** mode runs the same plant model used in automated tests, allowing all features
-to be explored without hardware—including current-based load presets (0.5 / 2.5 / 5 A) that
-emulate a Raspberry Pi. USB mode lists only STM32 ports and waits until the board identifies
-itself as BuckCtl firmware before marking the link connected.
-
-| Tab | Contents |
+| Tab | Purpose |
 |---|---|
-| Monitor | 6 KPI cards, synchronized V/I/duty plots with crosshair, animated circuit diagram, live diagnostics (fault diagnosis, sensor offsets, bootstrap, duty saturation, ADC/INA219 mismatch), CSV recording |
-| Control | setpoints, protection thresholds, cascade gains, **Raspberry Pi preset** (5.2 V, ILIM 5.5 A, OVP 6.5 V, 100 kHz), JSON profiles, command terminal with history |
-| Scope | step testing via the 20 kHz firmware capture buffer (26 ms to 2 s windows), automated step metrics (rise, overshoot, settling, steady-state error, noise), reference overlay, PNG/CSV export, automatic fault blackbox |
-| Calibration | 5-step guided wizard (ZERO, CAL VOZ, CAL VO, CAL VI, CAL IA) with preconditions checked live from telemetry |
-| Log | fault history, message filters, log export |
+| Monitor | Live voltage, current and duty plots, diagnostics, CSV recording |
+| Control | Setpoints, protection limits, gains, saved profiles, command terminal |
+| Scope | Step tests from the 20 kHz capture buffer, with rise time, overshoot and settling time |
+| Ident | Averaged step response and transfer function fit |
+| Calibration | Guided sensor calibration |
+| Log | Fault history and export |
 
-The **OFF (Esc)** emergency stop button is always visible. Ctrl+1 through 5 switch tabs,
-and F5 reads parameters. Active faults display a red banner with a CLR button. An automatic
-heartbeat keeps the firmware comm watchdog satisfied. Dark and light themes are included.
+The **OFF** button is always visible and also responds to `Esc`.
 
-![Scope: 5 -> 7 V step in 26 ms window, default Kpv 1 (green) vs Kpv 0.3 (blue)](docs/img/gui_scope_compare.png)
+<details>
+<summary>More screenshots</summary>
 
-| | |
+| Control | Scope |
 |---|---|
-| ![Calibration](docs/img/gui_kalibrasi.png) | ![Fault OCP_PEAK + diagnosis (10 kHz PWM intentionally set, ripple hits AWD threshold)](docs/img/gui_fault.png) |
-| ![Control](docs/img/gui_kontrol.png) | ![Light theme](docs/img/gui_monitor_light.png) |
+| ![Control tab](docs/img/gui_kontrol.png) | ![Scope tab](docs/img/gui_scope_compare.png) |
+| **Calibration** | **Fault diagnosis** |
+| ![Calibration tab](docs/img/gui_kalibrasi.png) | ![Fault diagnosis](docs/img/gui_fault.png) |
+
+</details>
+
+## Web dashboard
+
+A [live page](https://buck-monitor-web.vercel.app), with its source in [`web/buck-monitor-web/`](web/buck-monitor-web/README.md), that connects to the MQTT broker over a secure WebSocket. It requires a broker account and also has a simulation mode. Remote commands are limited to basic operation, so control gains cannot be changed from the web.
+
+Broker setup, topics and access rules are described in [MQTT.md](docs/MQTT.md).
 
 ## Hardware
 
-A detailed readiness analysis for continuous 5 A output is in [docs/HARDWARE_5A.md](docs/HARDWARE_5A.md).
-Schematics and editable KiCad source files are kept private; below are the 3D PCB renders
-and an interactive 3D model:
-
-- **[Interactive 3D Model (STL)](hardware/buck_converter_3d.stl)** — open this link on GitHub to rotate and zoom the 3D PCB model directly in your browser.
-
-![3D PCB Preview of Closed-Loop Buck Converter (isometric view)](docs/img/hardware_3d_iso.png)
-
-| | |
+| Top | Bottom |
 |---|---|
-| ![Top view (THT components & modules)](docs/img/hardware_3d_top.png) | ![Bottom view (SMD components & silkscreen)](docs/img/hardware_3d_bottom.png) |
+| ![PCB top view](docs/img/hardware_3d_top.png) | ![PCB bottom view](docs/img/hardware_3d_bottom.png) |
 
-## Structure
+The [3D model](hardware/buck_converter_3d.stl) can be rotated directly on GitHub.
 
-> Note: This public repository includes the desktop GUI source code (`gui/`), documentation,
-> and 3D PCB previews/model. Firmware source code (`firmware/`), test harnesses (`tests/`),
-> and KiCad schematic/source files are kept private.
+## Repository structure
 
 ```
-gui/buck_monitor.py              GUI entry point (run with --sim for simulation mode)
-gui/buckgui/                     app, tabs, widgets, transport (USB/WiFi/sim), sim, analysis, report
-gui/assets/, gui/tools/          icon assets (buck.ico/png) and Windows shortcut installer
-gui/captures/                    sample fault CSV captures
-gui/legacy/                      archived GUI 1.x
-docs/KONTROL.md                  cascaded control loop design and verification
-docs/HARDWARE_5A.md              5 A hardware readiness analysis
-docs/PROTOCOL.md                 serial, WiFi, and MQTT protocol specification
-docs/MQTT.md                     EMQX Cloud setup, topics, ACLs, and hardware test
-docs/img/                        GUI screenshots, control plots, and 3D PCB renders
-hardware/buck_converter_3d.stl   interactive 3D PCB model (Binary STL)
-PROGRESS.md                      engineering log and hardware bring-up history
+gui/        Desktop GUI (Buck Monitor 2.0)
+web/        Web dashboard
+tools/      MQTT command test
+data/       Test recordings and result tables
+docs/       Design notes, protocol, setup guides, images
+hardware/   3D model of the board
 ```
+
+Firmware source, automated tests, schematics and KiCad files are kept private and are not part of this repository.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [KONTROL.md](docs/KONTROL.md) | Control loop design and verification |
+| [PROTOCOL.md](docs/PROTOCOL.md) | Serial, Wi-Fi and MQTT protocol |
+| [MQTT.md](docs/MQTT.md) | Broker setup and troubleshooting (in Indonesian) |
+| [HARDWARE_5A.md](docs/HARDWARE_5A.md) | Readiness analysis for 5 A operation |
+| [PROGRESS.md](PROGRESS.md) | Engineering log |

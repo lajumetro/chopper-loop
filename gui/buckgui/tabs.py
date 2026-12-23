@@ -819,8 +819,17 @@ class ScopeTab(Tab):
         self.dot.set(dot)
 
     # ---- step test sequence
+    def _ident_busy(self):
+        ident = self.app.tabs.get("ident")
+        if ident is not None and ident.busy:
+            self.say("Identification is using the recorder; wait or press Stop on the Ident tab.", "warn", "warn")
+            return True
+        return False
+
     def run_step(self):
         last = self.app.last
+        if self._ident_busy():
+            return
         if self.phase:
             self.say("A capture is already in progress.", "warn", "warn")
             return
@@ -848,7 +857,7 @@ class ScopeTab(Tab):
         self.say("Filling pre-trigger buffer...", "text", "accent_ink")
 
     def run_manual(self):
-        if self.phase:
+        if self.phase or self._ident_busy():
             return
         pre_n = int(CAP_N * self.pre)
         self.app.send("CAP ARM %d %d" % (self.div, pre_n))
@@ -858,6 +867,9 @@ class ScopeTab(Tab):
 
     def dump(self):
         if self.phase in ("dump",):
+            return
+        ident = self.app.tabs.get("ident")
+        if ident is not None and ident.wants_cap:
             return
         self.app.send("CAP DUMP")
         self.phase = "dump"
@@ -1332,3 +1344,9 @@ class LogTab(Tab):
             with open(path, "w", encoding="utf-8") as fh:
                 for stamp, text, tag, kind in self.entries:
                     fh.write("%s  %s\n" % (stamp, text))
+
+
+# ============================================================== IDENTIFICATION
+from .ident import make_tab as _make_ident_tab  # noqa: E402
+
+IdentTab = _make_ident_tab(Tab, CAPTURE_DIR)

@@ -1,0 +1,17 @@
+Order 2 + zero + dead time (fit 84.2 %):
+  G(s) = 1.021 * 1.665e+09 * (1.105e-05 s + 1) / (s^2 + 4.158e+05 s + 1.665e+09) * exp(-T s)
+  wn = 40810 rad/s (6495 Hz), zeta = 5.09, zero at 14397 Hz, T = -3 us
+
+Second order + dead time (fit 84.2 %):
+  G(s) = 1.021 * 3.948e+09 / (s^2 + 9.748e+05 s + 3.948e+09) * exp(-T s)
+  wn = 62831 rad/s (10000 Hz), zeta = 7.76, T = -12 us
+  -3 dB bandwidth 647 Hz
+
+First order + dead time (fit 84.2 %):
+  G(s) = 1.021 / (0.0002459 s + 1) * exp(-T s)
+  tau = 246 us, T = -11 us, -3 dB bandwidth 647 Hz
+
+Theory (Kpv 1.00, Kpi 0.80, L 47 uH, C 220 uF, R 9.72 ohm, delay 0 us), fit 73.2 %:
+  wn = 8796 rad/s (1400 Hz), zeta = 0.99
+
+Averaged 10 of 10 steps, fitted over the first 5.0 ms. T is dead time relative to capture sample 0; a negative T means the step was applied up to 2 ticks before sample 0 (STEP runs inside the ISR).

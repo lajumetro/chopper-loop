@@ -10,7 +10,7 @@ import tkinter as tk
 from collections import deque
 
 from .protocol import FAULT_HINTS, parse_dat, parse_kv
-from .tabs import KalibrasiTab, KontrolTab, LogTab, MonitorTab, ScopeTab
+from .tabs import IdentTab, KalibrasiTab, KontrolTab, LogTab, MonitorTab, ScopeTab
 from .transport import HAVE_SERIAL, SerialTransport, SimTransport, WifiTransport, list_serial_ports
 from .widgets import FONT, ConnIcon, IconButton, StatusDot, UI
 
@@ -20,7 +20,7 @@ VERIFY_S = 3.0          # seconds to wait for BuckCtl reply after opening USB po
 GUI_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REC_DIR = os.path.join(GUI_DIR, "recordings")
 SETTINGS = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "BuckMonitor", "settings.json")
-TABS = [("monitor", MonitorTab), ("kontrol", KontrolTab), ("scope", ScopeTab),
+TABS = [("monitor", MonitorTab), ("kontrol", KontrolTab), ("scope", ScopeTab), ("ident", IdentTab),
         ("kalibrasi", KalibrasiTab), ("log", LogTab)]
 MODES = [("usb", "USB"), ("wifi", "WiFi"), ("sim", "Simulation")]
 
@@ -462,7 +462,8 @@ class App(tk.Tk):
                 self.on_dat(d)
             return
         if line.startswith("CAP,"):
-            self.tabs["scope"].on_line(line)
+            ident = self.tabs["ident"]
+            (ident if ident.wants_cap else self.tabs["scope"]).on_line(line)
             return
         if line.startswith("LINK,"):
             self.link = parse_kv(line)

@@ -1,0 +1,5 @@
+beban_nominal_ohm,konfigurasi,file_utama,batas_arus_a,vin_gui_v,iin_psu_a,vout_adc_v,v_ina219_v,i_ina219_a,pout_w,duty_pct,pin_w,efisiensi_pct
+20,Dua resistor 10 ohm seri,20Ohm_telemetry_20261220_203828.csv,2.5,12.26,0.14,5.001,5.02,0.257,1.29,42.0,1.72,75.16
+10,Satu resistor 10 ohm,10Ohm_telemetry_20261220_204031.csv,2.5,12.22,0.25,5.009,5.016,0.516,2.59,42.3,3.06,84.78
+5,Dua resistor 10 ohm paralel,5Ohm_telemetry_20261220_204453.csv,2.4,12.19,0.47,5.054,5.008,1.024,5.105,43.2,5.73,89.1
+3.33,Tiga resistor 10 ohm paralel,Series3telemetry_20261220_205428.csv,4.0,12.19,0.68,5.004,4.936,1.533,7.57,43.1,8.29,91.32
